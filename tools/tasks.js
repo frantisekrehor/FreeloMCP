@@ -92,7 +92,7 @@ export function registerTasksTools(server) {
         description: z.string().optional().describe('Optional: Detailed task description in plain text or markdown. Use for context, requirements, or acceptance criteria.'),
         worker: z.number().optional().describe('Optional: User ID to assign the task to (numeric, e.g., 12345). Get from get_project_workers. Leave empty for unassigned.'),
         dueDate: z.string().optional().describe('Optional: Due date in format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (e.g., "2025-10-15" or "2025-10-15 17:00:00")'),
-        trackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs of followers (tracking users). Replaces the Freelo default (author + assignee), so include them if they should follow too. Get IDs from get_project_workers.')
+        trackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs of followers (tracking users). Freelo adds the author as a follower anyway. Get IDs from get_project_workers. IDs without access to the tasklist are silently dropped, so check tracking_users in the response.')
       }).describe('Task creation data')
     },
     withErrorHandling('create_task', async ({ projectId, tasklistId, taskData }) => {
@@ -148,7 +148,7 @@ export function registerTasksTools(server) {
         worker: z.number().optional().describe('Optional: User ID to assign task to (numeric). Get from get_project_workers.'),
         dueDate: z.string().optional().describe('Optional: New due date in format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS'),
         priority: z.enum(['h', 'm', 'l']).optional().nullable().describe('Priority: h=high, m=medium, l=low, null=clear priority'),
-        addTrackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs to add as followers (tracking users), keeping the current followers. Get IDs from get_project_workers.'),
+        addTrackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs to add as followers (tracking users), keeping the current followers. Get IDs from get_project_workers. Freelo silently drops IDs without access to the task, so check tracking_users in the response.'),
         removeTrackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs to remove from followers, keeping the rest.'),
         trackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: Replaces the whole follower set ([] removes all followers). Cannot be combined with addTrackingUsersIds or removeTrackingUsersIds.')
       }).refine(

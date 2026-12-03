@@ -184,6 +184,44 @@ describe('API coverage 2026-12', () => {
       expect(getResponseData(result).cost).toEqual({ amount: '13125', currency: 'EUR' });
     });
 
+    it('warns when the stored price does not match rate x minutes (API changed to the spec semantics)', async () => {
+      // If Freelo starts treating `cost` on create as the total, as its spec says,
+      // 180 min at 87.5 would be stored as 87.50 instead of 262.50.
+      mockFreeloApi('POST', url, 200, { id: 1, minutes: 180, cost: { amount: '8750', currency: 'EUR' } }, {
+        minutes: 180, date_reported: '2026-12-01', cost: '8750'
+      });
+
+      const result = await tools.create_work_report.handler({
+        taskId, reportData: { minutes: 180, date: '2026-12-01', hourlyRate: 87.5 }
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0].text).toMatch(/WARNING.*262\.50.*87\.50.*update_work_report/s);
+    });
+
+    it('does not warn when the stored price matches, half-hundredths rounded', async () => {
+      // 90 min x 131.25 = 196.875, Freelo stores 19688
+      mockFreeloApi('POST', url, 200, { id: 1, minutes: 90, cost: { amount: '19688', currency: 'EUR' } }, {
+        minutes: 90, date_reported: '2026-12-01', cost: '13125'
+      });
+
+      const result = await tools.create_work_report.handler({
+        taskId, reportData: { minutes: 90, date: '2026-12-01', hourlyRate: 131.25 }
+      });
+
+      expect(result.content.map(c => c.text).join('')).not.toMatch(/WARNING/);
+    });
+
+    it('does not warn when hourlyRate is omitted', async () => {
+      mockFreeloApi('POST', url, 200, { id: 1, minutes: 60, cost: { amount: '0', currency: 'EUR' } }, {
+        minutes: 60, date_reported: '2026-12-01'
+      });
+
+      const result = await tools.create_work_report.handler({ taskId, reportData: { minutes: 60, date: '2026-12-01' } });
+
+      expect(result.content.map(c => c.text).join('')).not.toMatch(/WARNING/);
+    });
+
     it('rounds float artefacts to whole hundredths', async () => {
       // 1.15 * 100 === 114.99999999999999 in IEEE 754
       mockFreeloApi('POST', url, 200, { id: 1 }, { minutes: 60, date_reported: '2026-12-01', cost: '115' });
@@ -290,6 +328,29 @@ describe('API coverage 2026-12', () => {
       expect(result.structuredContent.items).toEqual([{ id: 1 }, { id: 2 }]);
       expect(result.structuredContent.pagination).toEqual({ total: 5460, count: 2, page: 0, per_page: 100 });
       expect(result.content[0].text).toMatch(/page 0.*5460/s);
+    });
+
+    it('says it is the last page instead of pointing to a next one', async () => {
+      nock(TEST_ENV.FREELO_API_BASE_URL)
+        .get('/work-reports')
+        .query(true)
+        .reply(200, paginated([{ id: 1 }], 2, 201));
+
+      const result = await tools.get_work_reports.handler({ filters: { p: 2 } });
+
+      expect(result.content[0].text).toMatch(/last page/);
+      expect(result.content[0].text).not.toMatch(/next page/);
+    });
+
+    it('points to the next page when more reports exist', async () => {
+      nock(TEST_ENV.FREELO_API_BASE_URL)
+        .get('/work-reports')
+        .query(true)
+        .reply(200, paginated([{ id: 1 }], 1, 201));
+
+      const result = await tools.get_work_reports.handler({ filters: { p: 1 } });
+
+      expect(result.content[0].text).toMatch(/filters\.p = 2/);
     });
 
     it('still returns plain items for a non-paginated array response', async () => {

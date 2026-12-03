@@ -45,9 +45,11 @@ export function registerWorkReportsTools(server) {
       // caller cannot tell that older reports were left out, so pass it on.
       if (Array.isArray(items) && total !== undefined) {
         const result = formatResponse({ items, pagination: { total, count, page, per_page } });
+        const hasNext = (page + 1) * per_page < total;
         result.content.unshift({
           type: 'text',
-          text: `Found ${items.length} items (page ${page}, ${total} total, ${per_page} per page). Use filters.p for the next page.\n\n`
+          text: `Found ${items.length} items (page ${page}, ${total} total, ${per_page} per page). `
+            + (hasNext ? `More reports exist: call again with filters.p = ${page + 1}.\n\n` : 'This is the last page.\n\n')
         });
         return result;
       }
@@ -87,7 +89,22 @@ export function registerWorkReportsTools(server) {
         payload.cost = toFreeloAmount(hourlyRate);
       }
       const response = await apiClient.post(`/task/${taskId}/work-reports`, payload);
-      return formatResponse(response.data);
+      const result = formatResponse(response.data);
+      // The rate semantics above contradict the spec, so guard against Freelo
+      // aligning the API with it: then the rate would be stored as the total.
+      if (hourlyRate !== undefined) {
+        const minutes = response.data?.minutes ?? reportData.minutes;
+        const expected = Math.round(hourlyRate * 100 * minutes / 60);
+        const stored = Number(response.data?.cost?.amount);
+        if (Number.isFinite(stored) && Math.abs(stored - expected) > 1) {
+          result.content.unshift({
+            type: 'text',
+            text: `WARNING: expected price ${(expected / 100).toFixed(2)} (hourlyRate x minutes / 60), Freelo stored ${(stored / 100).toFixed(2)}. `
+              + `Fix it with update_work_report (workReportId ${response.data?.id}, cost ${(expected / 100).toFixed(2)}).\n\n`
+          });
+        }
+      }
+      return result;
     }),
     {
       outputSchema: WorkReportSchema

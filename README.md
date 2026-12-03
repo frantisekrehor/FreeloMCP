@@ -515,14 +515,16 @@ docker run -p 3000:3000 freelo-mcp-sse
   - `p` - Stránkování (od 0)
 
 - `get_tasklist_tasks` - Úkoly v konkrétním tasklistu
-- `get_finished_tasks` - Dokončené úkoly
+- `get_finished_tasks` - Dokončené úkoly (`p` - stránkování od 0)
 - `get_task_details` - Kompletní detail úkolu
 - `get_task_description` - Popis úkolu
 
 **CRUD Operations:**
-- `create_task` - Vytvoření úkolu
+- `create_task` - Vytvoření úkolu (`trackingUsersIds` - followeři, autor je followerem vždy)
 - `create_task_from_template` - Z šablony
-- `edit_task` - Úprava úkolu
+- `edit_task` - Úprava úkolu: název, řešitel, termín, priorita (`h`/`m`/`l`, `null` smaže), followeři:
+  - `addTrackingUsersIds` / `removeTrackingUsersIds` - přidá / odebere
+  - `trackingUsersIds` - nahradí celý seznam (nejde kombinovat s add/remove)
 - `update_task_description` - Aktualizace popisu
 - `move_task` - Přesun do jiného tasklistu
 - `finish_task` - Dokončení
@@ -570,11 +572,12 @@ docker run -p 3000:3000 freelo-mcp-sse
 - `get_work_reports` - Získání work reports s filtry:
   - `projects_ids` - Podle projektů
   - `users_ids` - Podle uživatelů
-  - `tasks_labels` - Podle štítků
+  - `tasks_labels` - Podle štítků (UUID)
   - `date_reported_range` - Rozsah dat
+  - `p` - Stránkování od 0 (100 na stránku, od nejnovějších); výsledek obsahuje `pagination`
 
-- `create_work_report` - Vytvoření reportu
-- `update_work_report` - Aktualizace reportu
+- `create_work_report` - Vytvoření reportu (`hourlyRate` - hodinová sazba, Freelo spočítá cenu jako sazba × minuty / 60)
+- `update_work_report` - Aktualizace reportu (`cost` - celková cena; změna minut cenu nepřepočítá)
 - `delete_work_report` - Smazání reportu
 
 </details>
