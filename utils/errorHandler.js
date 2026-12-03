@@ -1,6 +1,7 @@
 /**
  * Error handling utility for MCP tools
  */
+import { isReadRequest } from './apiClient.js';
 
 /**
  * Handle errors consistently across all MCP tools
@@ -13,6 +14,7 @@ const handleToolError = (error, toolName) => {
   let errorMessage = 'An unexpected error occurred';
   let errorDetails = error.toString();
   let statusCode = null;
+  let retryAfterSeconds;
   
   if (error.response) {
     // The request was made and the server responded with a status code
@@ -20,14 +22,18 @@ const handleToolError = (error, toolName) => {
     statusCode = error.response.status;
     errorDetails = error.response.data;
     
-    if (statusCode === 401 || statusCode === 403) {
-      errorMessage = 'Authentication failed. Please check your credentials.';
+    if (statusCode === 401) {
+      errorMessage = 'Authentication failed: invalid credentials. Check FREELO_EMAIL and FREELO_API_KEY.';
+    } else if (statusCode === 403) {
+      errorMessage = 'Forbidden: the user has no permission for this action or item (the API key itself is valid).';
     } else if (statusCode === 402) {
       errorMessage = 'Payment required. This is a premium feature — your Freelo plan does not include it.';
     } else if (statusCode === 404) {
       errorMessage = 'The requested resource was not found.';
     } else if (statusCode === 429) {
-      errorMessage = 'Rate limit exceeded. Maximum 25 requests per minute — wait 60 seconds before retrying.';
+      const retryAfter = parseInt(error.response.headers?.['retry-after'], 10);
+      if (Number.isFinite(retryAfter)) retryAfterSeconds = retryAfter;
+      errorMessage = `Rate limit exceeded (25 requests per minute). Wait ${retryAfterSeconds ?? 60} seconds before retrying.`;
     } else if (statusCode >= 400 && statusCode < 500) {
       errorMessage = 'The request was invalid or could not be processed.';
     } else if (statusCode >= 500) {
@@ -35,7 +41,12 @@ const handleToolError = (error, toolName) => {
     }
   } else if (error.request) {
     // The request was made but no response was received
-    errorMessage = 'No response received from the server. Please check your network connection.';
+    const isWrite = !isReadRequest(error.config || {});
+    const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT' || /timeout/i.test(error.message || '');
+    errorMessage = timedOut ? 'The request timed out.' : 'No response received from the server. Please check your network connection.';
+    if (isWrite) {
+      errorMessage += ' The change may still have been applied by Freelo: check whether the record exists before retrying, or you may create a duplicate.';
+    }
     errorDetails = error.message || 'No response received';
   } else {
     // Something happened in setting up the request that triggered an Error
@@ -51,6 +62,7 @@ const handleToolError = (error, toolName) => {
         error: 'Tool execution failed',
         message: errorMessage,
         status: statusCode,
+        ...(retryAfterSeconds !== undefined && { retry_after_seconds: retryAfterSeconds }),
         details: errorDetails
       })
     }],

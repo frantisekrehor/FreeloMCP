@@ -2,7 +2,50 @@
  * Helper function to register MCP tools with automatic annotations
  */
 
+import { z } from 'zod';
 import { getAnnotations, getToolTitle } from './toolAnnotations.js';
+
+/**
+ * Make every object in a schema reject unknown keys.
+ *
+ * Zod strips unknown keys by default, so a misspelt or misplaced parameter
+ * (e.g. `description` instead of `note`, or a filter sent without its
+ * `filters` wrapper) used to vanish before the handler ran, and the tool
+ * reported success. With strict objects the caller gets a validation error
+ * that names the key. Objects that opted into passthrough are left alone.
+ */
+export function deepStrict(schema) {
+  if (!schema || !schema._def) return schema;
+  const def = schema._def;
+  const Ctor = schema.constructor;
+  switch (def.typeName) {
+    case 'ZodObject': {
+      const shape = Object.fromEntries(Object.entries(def.shape()).map(([k, v]) => [k, deepStrict(v)]));
+      return new Ctor({ ...def, shape: () => shape, unknownKeys: def.unknownKeys === 'strip' ? 'strict' : def.unknownKeys });
+    }
+    case 'ZodOptional':
+    case 'ZodNullable':
+    case 'ZodDefault':
+    case 'ZodReadonly':
+    case 'ZodCatch':
+      return new Ctor({ ...def, innerType: deepStrict(def.innerType) });
+    case 'ZodArray':
+      return new Ctor({ ...def, type: deepStrict(def.type) });
+    case 'ZodEffects':
+      return new Ctor({ ...def, schema: deepStrict(def.schema) });
+    case 'ZodUnion':
+      return new Ctor({ ...def, options: def.options.map(deepStrict) });
+    default:
+      return schema;
+  }
+}
+
+/** Accept a raw shape or a Zod schema and return a deep-strict Zod schema. */
+export function toStrictInputSchema(inputSchema) {
+  if (!inputSchema) return deepStrict(z.object({}));
+  const schema = inputSchema instanceof z.ZodType || inputSchema?._def ? inputSchema : z.object(inputSchema);
+  return deepStrict(schema);
+}
 
 // Detect array-style output schemas created by createArrayResponseSchema
 const isArrayOutputSchema = (schema) => Boolean(schema?._def?.freeloArrayResponse);
@@ -103,14 +146,10 @@ export function registerToolWithMetadata(
   // Get automatic title
   const autoTitle = getToolTitle(name);
 
-  // Input schemas can be passed either as raw shapes or Zod objects
-  let processedInputSchema = inputSchema;
-  let processedOutputSchema = options.outputSchema;
-
-  // If inputSchema is a ZodObject, extract its shape
-  if (inputSchema && typeof inputSchema === 'object' && inputSchema._def && inputSchema._def.typeName === 'ZodObject') {
-    processedInputSchema = inputSchema.shape;
-  }
+  // Input schemas can be passed either as raw shapes or Zod schemas; both
+  // become one strict Zod schema (unknown keys are an error, not dropped).
+  const processedInputSchema = toStrictInputSchema(inputSchema);
+  const processedOutputSchema = options.outputSchema;
 
   // Build config object for registerTool
   const config = {

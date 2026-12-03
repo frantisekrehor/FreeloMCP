@@ -43,3 +43,31 @@ export function unwrapPaginatedResponse(responseData) {
   // Fallback: return as-is
   return responseData;
 }
+
+/**
+ * Format a list response and keep Freelo's pagination metadata.
+ *
+ * List endpoints return 100 items per page (0-based `p`). Without the
+ * metadata the caller cannot tell that more items exist, so a "list all"
+ * silently becomes "list the first 100". The text part tells the agent which
+ * parameter fetches the next page.
+ *
+ * @param {Object} responseData - raw response body
+ * @param {Function} formatResponse - the shared response formatter
+ * @param {string} pageParam - how the caller passes the page, e.g. "p" or "filters.p"
+ */
+export function formatPaginatedResponse(responseData, formatResponse, pageParam = 'p') {
+  const items = unwrapPaginatedResponse(responseData);
+  const { total, count, page, per_page } = (responseData && typeof responseData === 'object' && !Array.isArray(responseData)) ? responseData : {};
+  if (!Array.isArray(items) || total === undefined || page === undefined || !per_page) {
+    return formatResponse(items);
+  }
+  const result = formatResponse({ items, pagination: { total, count, page, per_page } });
+  const hasNext = (page + 1) * per_page < total;
+  result.content.unshift({
+    type: 'text',
+    text: `Found ${items.length} items (page ${page}, ${total} total, ${per_page} per page). `
+      + (hasNext ? `More items exist: call again with ${pageParam} = ${page + 1}.\n\n` : 'This is the last page.\n\n')
+  });
+  return result;
+}

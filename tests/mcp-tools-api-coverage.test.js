@@ -33,7 +33,7 @@ setupTestEnv();
 const { initializeMcpServer } = await import('../mcp-server.js');
 
 /** Parse tool input against the tool's registered Zod input schema. */
-const parseInput = (tools, name, input) => z.object(tools[name].config.inputSchema).safeParse(input);
+const parseInput = (tools, name, input) => tools[name].config.inputSchema.safeParse(input);
 
 describe('API coverage 2026-12', () => {
   let tools;
@@ -482,9 +482,10 @@ describe('API coverage 2026-12', () => {
     });
 
     it('does not offer limit, which the API ignores (always 100 per page)', () => {
+      // Unknown keys are now rejected (strict input) instead of silently dropped.
       const parsed = parseInput(tools, 'get_all_notifications', { filters: { page: 0, limit: 5 } });
-      expect(parsed.success).toBe(true);
-      expect(parsed.data.filters).toEqual({ page: 0 });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error.issues[0].code).toBe('unrecognized_keys');
     });
   });
 });

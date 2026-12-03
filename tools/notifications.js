@@ -8,8 +8,8 @@ import { getApiClient } from '../utils/authHelper.js';
 import { formatResponse } from '../utils/responseFormatter.js';
 import { withErrorHandling } from '../utils/errorHandler.js';
 import { registerToolWithMetadata } from '../utils/registerToolWithMetadata.js';
-import { unwrapPaginatedResponse } from '../utils/paginationHelper.js';
-import { createArrayResponseSchema, NotificationSchema } from '../utils/schemas.js';
+import { formatPaginatedResponse } from '../utils/paginationHelper.js';
+import { createArrayResponseSchema, NotificationSchema, idString } from '../utils/schemas.js';
 
 export function registerNotificationsTools(server) {
   registerToolWithMetadata(
@@ -24,7 +24,7 @@ export function registerNotificationsTools(server) {
     withErrorHandling('get_all_notifications', async ({ filters = {} }) => {
       const apiClient = getApiClient();
       const response = await apiClient.get('/all-notifications', { params: filters });
-      return formatResponse(unwrapPaginatedResponse(response.data));
+      return formatPaginatedResponse(response.data, formatResponse, 'filters.page');
     }),
     {
       outputSchema: createArrayResponseSchema(NotificationSchema)
@@ -36,7 +36,7 @@ export function registerNotificationsTools(server) {
     'mark_notification_read',
     'Marks a specific notification as read. Use this to track which notifications have been seen and reduce unread notification counts. Essential for notification management workflows. Get notification IDs from get_all_notifications.',
     {
-      notificationId: z.string().describe('Unique notification identifier (numeric string, e.g., "12345"). Get from get_all_notifications response.')
+      notificationId: idString.describe('Unique notification identifier (numeric string, e.g., "12345"). Get from get_all_notifications response.')
     },
     withErrorHandling('mark_notification_read', async ({ notificationId }) => {
       const apiClient = getApiClient();
@@ -53,7 +53,7 @@ export function registerNotificationsTools(server) {
     'mark_notification_unread',
     'Marks a specific notification as unread. Use this to flag notifications that require follow-up action or to restore notifications that were accidentally marked as read. Get notification IDs from get_all_notifications.',
     {
-      notificationId: z.string().describe('Unique notification identifier (numeric string, e.g., "12345"). Get from get_all_notifications response.')
+      notificationId: idString.describe('Unique notification identifier (numeric string, e.g., "12345"). Get from get_all_notifications response.')
     },
     withErrorHandling('mark_notification_unread', async ({ notificationId }) => {
       const apiClient = getApiClient();

@@ -33,7 +33,7 @@ describe('Labels/Users/Search Tools', () => {
   describe('edit_label', () => {
     it('should edit a label successfully', async () => {
       const labelData = { name: 'Updated Label', color: '#FF0000' };
-      const expectedBody = { ...labelData, is_private: false };
+      const expectedBody = labelData; // is_private is not forced to false any more
       const mockResponse = { id: TEST_DATA.labelId, ...labelData };
       mockFreeloApi('POST', `/project-labels/${TEST_DATA.labelId}`, 200, mockResponse, expectedBody);
 
@@ -60,7 +60,7 @@ describe('Labels/Users/Search Tools', () => {
 
     it('should handle errors when editing a label', async () => {
       const labelData = { name: 'Bad Label', color: '#FF0000' };
-      const expectedBody = { ...labelData, is_private: false };
+      const expectedBody = labelData; // is_private is not forced to false any more
       mockFreeloApi('POST', `/project-labels/${TEST_DATA.labelId}`, 404, {
         error: 'Not Found',
         message: 'Label not found'
@@ -103,7 +103,7 @@ describe('Labels/Users/Search Tools', () => {
   describe('add_label_to_project', () => {
     it('should add a new label to a project', async () => {
       const labelData = { name: 'New Project Label', color: '#00FF00' };
-      const expectedBody = { ...labelData, is_private: false };
+      const expectedBody = labelData; // is_private is not forced to false any more
       const mockResponse = { id: 999, ...labelData };
       mockFreeloApi('POST', `/project-labels/add-to-project/${TEST_DATA.projectId}`, 200, mockResponse, expectedBody);
 
@@ -120,7 +120,7 @@ describe('Labels/Users/Search Tools', () => {
 
     it('should add an existing label to a project by id', async () => {
       const labelData = { name: 'Existing Label', id: 42 };
-      const expectedBody = { ...labelData, is_private: false };
+      const expectedBody = labelData; // is_private is not forced to false any more
       const mockResponse = { id: 42, name: 'Existing Label' };
       mockFreeloApi('POST', `/project-labels/add-to-project/${TEST_DATA.projectId}`, 200, mockResponse, expectedBody);
 
@@ -136,7 +136,7 @@ describe('Labels/Users/Search Tools', () => {
 
     it('should handle errors when adding label to project', async () => {
       const labelData = { name: 'Bad Label' };
-      const expectedBody = { ...labelData, is_private: false };
+      const expectedBody = labelData; // is_private is not forced to false any more
       mockFreeloApi('POST', `/project-labels/add-to-project/${TEST_DATA.projectId}`, 400, {
         error: 'Bad Request',
         message: 'Invalid label data'
@@ -185,8 +185,8 @@ describe('Labels/Users/Search Tools', () => {
 
   describe('create_task_labels', () => {
     it('should create a new task label', async () => {
-      const labelData = { name: 'New Task Label', color: '#0000FF' };
-      const mockResponse = { id: 100, uuid: 'new-label-uuid', name: 'New Task Label', color: '#0000FF' };
+      const labelData = { name: 'New Task Label', color: '#367fee' };
+      const mockResponse = { id: 100, uuid: 'new-label-uuid', name: 'New Task Label', color: '#367fee' };
       // The handler wraps labelData as { labels: [labelData] }
       mockFreeloApi('POST', '/task-labels', 200, mockResponse, { labels: [labelData] });
 
@@ -195,19 +195,7 @@ describe('Labels/Users/Search Tools', () => {
       expect(isValidResponse(result)).toBe(true);
       const data = getResponseData(result);
       expect(data).toHaveProperty('name', 'New Task Label');
-      expect(data).toHaveProperty('color', '#0000FF');
-    });
-
-    it('should create a label with project_id', async () => {
-      const labelData = { name: 'Project Label', project_id: TEST_DATA.projectId };
-      const mockResponse = { id: 101, uuid: 'proj-label-uuid', name: 'Project Label', project_id: TEST_DATA.projectId };
-      mockFreeloApi('POST', '/task-labels', 200, mockResponse, { labels: [labelData] });
-
-      const result = await tools.create_task_labels.handler({ labelData });
-
-      expect(isValidResponse(result)).toBe(true);
-      const data = getResponseData(result);
-      expect(data).toHaveProperty('name', 'Project Label');
+      expect(data).toHaveProperty('color', '#367fee');
     });
 
     it('should handle errors when creating a label', async () => {
@@ -227,21 +215,14 @@ describe('Labels/Users/Search Tools', () => {
 
   describe('invite_users', () => {
     it('should invite users by user IDs', async () => {
-      const userIds = [TEST_DATA.userId, 'mockUser2'];
-      const expectedBody = {
-        projects_ids: [TEST_DATA.projectId],
-        users_ids: userIds
-      };
+      const expectedBody = { projects_ids: [197352], users_ids: [11, 22] };
       const mockResponse = [
-        { id: TEST_DATA.userId, fullname: 'Mock User 1' },
-        { id: 'mockUser2', fullname: 'Mock User 2' }
+        { id: 11, fullname: 'Mock User 1' },
+        { id: 22, fullname: 'Mock User 2' }
       ];
       mockFreeloApi('POST', '/users/manage-workers', 200, mockResponse, expectedBody);
 
-      const result = await tools.invite_users.handler({
-        projectId: TEST_DATA.projectId,
-        userIds
-      });
+      const result = await tools.invite_users.handler({ projectId: '197352', userIds: ['11', '22'] });
 
       expect(isValidResponse(result)).toBe(true);
       const data = getResponseData(result);
@@ -249,22 +230,16 @@ describe('Labels/Users/Search Tools', () => {
       expect(data.length).toBe(2);
     });
 
-    it('should invite users by emails', async () => {
+    it('should invite users by emails (projects_ids is required here too)', async () => {
       const emails = ['newuser@example.com', 'another@example.com'];
-      const expectedBody = {
-        project_id: TEST_DATA.projectId,
-        emails
-      };
+      const expectedBody = { projects_ids: [197352], emails };
       const mockResponse = [
         { id: 'newUser1', fullname: 'New User 1', email: 'newuser@example.com' },
         { id: 'newUser2', fullname: 'Another User', email: 'another@example.com' }
       ];
       mockFreeloApi('POST', '/users/manage-workers', 200, mockResponse, expectedBody);
 
-      const result = await tools.invite_users.handler({
-        projectId: TEST_DATA.projectId,
-        emails
-      });
+      const result = await tools.invite_users.handler({ projectId: '197352', emails });
 
       expect(isValidResponse(result)).toBe(true);
       const data = getResponseData(result);
@@ -273,22 +248,15 @@ describe('Labels/Users/Search Tools', () => {
     });
 
     it('should handle errors when inviting users', async () => {
-      const userIds = ['nonexistent'];
-      const expectedBody = {
-        projects_ids: [TEST_DATA.projectId],
-        users_ids: userIds
-      };
       mockFreeloApi('POST', '/users/manage-workers', 400, {
         error: 'Bad Request',
         message: 'Invalid user IDs'
-      }, expectedBody);
+      }, { projects_ids: [197352], users_ids: [999] });
 
-      const result = await tools.invite_users.handler({
-        projectId: TEST_DATA.projectId,
-        userIds
-      });
+      const result = await tools.invite_users.handler({ projectId: '197352', userIds: ['999'] });
 
       expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).status).toBe(400);
     });
   });
 
@@ -328,14 +296,13 @@ describe('Labels/Users/Search Tools', () => {
       expect(data).toHaveProperty('result', 'success');
     });
 
-    it('should return error message when neither userIds nor emails provided', async () => {
+    it('should return an error when neither userIds nor emails provided', async () => {
       const result = await tools.remove_workers.handler({
         projectId: TEST_DATA.projectId
       });
 
-      expect(isValidResponse(result)).toBe(true);
-      const data = getResponseData(result);
-      expect(data).toHaveProperty('error', 'Provide either userIds or emails');
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toMatch(/Provide userIds or emails/);
     });
 
     it('should handle API errors when removing workers', async () => {

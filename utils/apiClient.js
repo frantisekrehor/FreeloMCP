@@ -7,6 +7,32 @@ import axios from 'axios';
 // Base URL for Freelo API
 const API_BASE_URL = 'https://api.freelo.io/v1';
 
+export const READ_TIMEOUT_MS = 10000;
+export const WRITE_TIMEOUT_MS = 30000;
+/** File upload and download (up to 100 MB). */
+export const FILE_TIMEOUT_MS = 300000;
+
+/** Read requests: GET, and POST /search (a query sent as a JSON body). */
+export const isReadRequest = (config = {}) => {
+  const method = (config.method || 'get').toLowerCase();
+  return method === 'get' || (method === 'post' && /^\/?search\/?$/.test(String(config.url || '').replace(/^https?:\/\/[^/]+\/v1/, '')));
+};
+
+// Raw path: letters, digits, "-", "_", ".", "/", the characters
+// encodeURIComponent leaves as they are (! ' ( ) * ~) and percent-escapes
+// (an encoded filter name). No "?", "#" or spaces.
+const SAFE_PATH = /^\/?(?:[A-Za-z0-9\-_./!'()*~]|%[0-9A-Fa-f]{2})*$/;
+
+const isSafePath = (url) => {
+  if (!SAFE_PATH.test(url)) return false;
+  return url.split('/').every((segment) => {
+    let decoded;
+    try { decoded = decodeURIComponent(segment); } catch { return false; }
+    // An escaped "/" or a dot segment would still change the endpoint.
+    return decoded !== '.' && decoded !== '..' && (decoded === segment || !/[/?#\\]/.test(decoded));
+  });
+};
+
 /**
  * Create an API client with authentication
  * @param {Object} auth - Authentication details
@@ -30,29 +56,36 @@ const createApiClient = (auth) => {
       'Content-Type': 'application/json',
       'Accept': 'application/json'
     },
-    timeout: 10000 // 10 seconds timeout
+    timeout: READ_TIMEOUT_MS
   });
 
-  // Add response interceptor for error handling
+  // Reject IDs that would change the endpoint. Tools interpolate IDs into the
+  // path (`/task/${taskId}`), so "1/../../projects" or "1?x=y" would otherwise
+  // reach a different endpoint than the tool claims.
+  apiClient.interceptors.request.use((config) => {
+    const url = config.url || '';
+    if (!isSafePath(url)) {
+      return Promise.reject(new Error(`Invalid ID in request path "${url}": it may not contain "?", "#", spaces or "." / ".." segments`));
+    }
+    // Writes get more time: a slow create that times out on our side may
+    // still be applied by Freelo, and the caller would then retry it.
+    if (!isReadRequest(config) && config.timeout === READ_TIMEOUT_MS) {
+      config.timeout = WRITE_TIMEOUT_MS;
+    }
+    return config;
+  });
+
+  // Log failures without the request object: it carries the Authorization
+  // header (Basic auth = email + API key) and ended up in the MCP server log.
   apiClient.interceptors.response.use(
     response => response,
     error => {
-      // Handle API errors
+      const where = `${(error.config?.method || '').toUpperCase()} ${error.config?.url || ''}`.trim();
       if (error.response) {
-        // The request was made and the server responded with a status code
-        // that falls out of the range of 2xx
-        console.error('API Error:', {
-          status: error.response.status,
-          data: error.response.data
-        });
-      } else if (error.request) {
-        // The request was made but no response was received
-        console.error('API Error: No response received', error.request);
+        console.error(`API Error: ${error.response.status} ${where}`, JSON.stringify(error.response.data ?? null).slice(0, 2000));
       } else {
-        // Something happened in setting up the request that triggered an Error
-        console.error('API Error:', error.message);
+        console.error(`API Error: ${error.code || 'no response'} ${where}: ${error.message}`);
       }
-
       return Promise.reject(error);
     }
   );

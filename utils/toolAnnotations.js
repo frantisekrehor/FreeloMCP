@@ -25,7 +25,7 @@ export const READ_ONLY_TOOLS = [
   'get_finished_tasks',
   'get_task_details',
   'get_task_description',
-  'get_public_link',
+  // get_public_link is NOT read-only: the first call creates the public link.
 
   // Tasklists
   'get_project_tasklists',
@@ -37,7 +37,7 @@ export const READ_ONLY_TOOLS = [
 
   // Files
   'get_all_files',
-  'download_file',
+  // download_file is not read-only: with savePath it writes a local file.
 
   // Users
   'get_users',
@@ -45,7 +45,6 @@ export const READ_ONLY_TOOLS = [
 
   // Time Tracking & Reports
   'get_work_reports',
-  'get_time_estimates',
 
   // Custom Fields
   'get_custom_field_types',
@@ -133,7 +132,11 @@ export const DESTRUCTIVE_TOOLS = [
   'delete_note',
 
   // Pinned Items
-  'delete_pinned_item'
+  'delete_pinned_item',
+
+  // Invoicing: overwrites the external invoice link already attached
+  // (including one from the Fakturoid/iDoklad integration); it cannot be removed via API.
+  'mark_as_invoiced'
 ];
 
 /**
@@ -160,7 +163,7 @@ export const IDEMPOTENT_TOOLS = [
   // Time Tracking
   'update_work_report',   // Update to same values = no change
   'edit_time_tracking',   // Update to same values = no change
-  'stop_time_tracking',   // Stop when already stopped = no change
+  // stop_time_tracking is NOT idempotent: a retry after a new timer was started stops that timer.
 
   // Labels
   'edit_label',           // Edit to same values = no change
@@ -178,7 +181,7 @@ export const IDEMPOTENT_TOOLS = [
   'mark_notification_unread', // Mark unread when already unread = no change
 
   // Invoicing
-  'mark_as_invoiced'      // Mark invoiced again = no change
+  'mark_as_invoiced'      // Same url + subject again = no change
 ];
 
 /**

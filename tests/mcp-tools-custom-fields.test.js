@@ -45,6 +45,11 @@ const { initializeMcpServer } = await import('../mcp-server.js');
 const CUSTOM_FIELD_UUID = 'cf-uuid-1234-5678-abcd-ef0123456789';
 const CUSTOM_FIELD_VALUE_UUID = 'cfv-uuid-2345-6789-bcde-f01234567890';
 const ENUM_OPTION_UUID = 'eo-uuid-3456-7890-cdef-012345678901';
+// Custom field type UUIDs (GET /custom-field/get-types): the API takes the UUID, not the name.
+const ENUM_TYPE_UUID = 'f9729a8f-d340-40e4-b2c0-dc46c37e18ce';
+const TEXT_TYPE_UUID = '2f7bfe3a-c950-470e-b910-95b4caf5dc4f';
+// The API takes task_id as an integer and every value as a string.
+const fieldValueWire = (v) => ({ ...v, task_id: Number(v.task_id), value: String(v.value) });
 
 describe('Custom Fields Tools', () => {
   let tools;
@@ -103,8 +108,7 @@ describe('Custom Fields Tools', () => {
     it('should create a custom field successfully', async () => {
       const fieldData = {
         name: 'Priority Level',
-        type: 'select',
-        is_required: 'no'
+        type: ENUM_TYPE_UUID
       };
       const mockResponse = {
         id: CUSTOM_FIELD_UUID,
@@ -257,12 +261,12 @@ describe('Custom Fields Tools', () => {
   describe('add_or_edit_field_value', () => {
     it('should add a field value successfully', async () => {
       const valueData = {
-        task_id: TEST_DATA.taskId,
+        task_id: '12345',
         custom_field_uuid: CUSTOM_FIELD_UUID,
         value: 'High Priority'
       };
       const mockResponse = { success: true };
-      mockFreeloApi('POST', '/custom-field/add-or-edit-value', 200, mockResponse, valueData);
+      mockFreeloApi('POST', '/custom-field/add-or-edit-value', 200, mockResponse, fieldValueWire(valueData));
 
       const result = await tools.add_or_edit_field_value.handler({ valueData });
 
@@ -273,12 +277,12 @@ describe('Custom Fields Tools', () => {
 
     it('should add a numeric field value successfully', async () => {
       const valueData = {
-        task_id: TEST_DATA.taskId,
+        task_id: '12345',
         custom_field_uuid: CUSTOM_FIELD_UUID,
         value: 42
       };
       const mockResponse = { success: true };
-      mockFreeloApi('POST', '/custom-field/add-or-edit-value', 200, mockResponse, valueData);
+      mockFreeloApi('POST', '/custom-field/add-or-edit-value', 200, mockResponse, fieldValueWire(valueData));
 
       const result = await tools.add_or_edit_field_value.handler({ valueData });
 
@@ -289,14 +293,14 @@ describe('Custom Fields Tools', () => {
 
     it('should handle errors when adding a field value', async () => {
       const valueData = {
-        task_id: TEST_DATA.taskId,
+        task_id: '12345',
         custom_field_uuid: CUSTOM_FIELD_UUID,
         value: 'some value'
       };
       mockFreeloApi('POST', '/custom-field/add-or-edit-value', 400, {
         error: 'Bad Request',
         message: 'Invalid value for field type'
-      }, valueData);
+      }, fieldValueWire(valueData));
 
       const result = await tools.add_or_edit_field_value.handler({ valueData });
 
@@ -311,14 +315,14 @@ describe('Custom Fields Tools', () => {
   describe('add_or_edit_enum_value', () => {
     it('should add an enum value successfully', async () => {
       const valueData = {
-        task_id: TEST_DATA.taskId,
+        task_id: '12345',
         custom_field_uuid: CUSTOM_FIELD_UUID,
         enum_option_uuid: ENUM_OPTION_UUID
       };
       // The wire payload renames `enum_option_uuid` to `value` per the
       // Freelo API contract (#13).
       const wirePayload = {
-        task_id: TEST_DATA.taskId,
+        task_id: 12345,
         custom_field_uuid: CUSTOM_FIELD_UUID,
         value: ENUM_OPTION_UUID
       };
@@ -334,12 +338,12 @@ describe('Custom Fields Tools', () => {
 
     it('should handle errors when adding an enum value', async () => {
       const valueData = {
-        task_id: TEST_DATA.taskId,
+        task_id: '12345',
         custom_field_uuid: CUSTOM_FIELD_UUID,
         enum_option_uuid: 'invalid-uuid'
       };
       const wirePayload = {
-        task_id: TEST_DATA.taskId,
+        task_id: 12345,
         custom_field_uuid: CUSTOM_FIELD_UUID,
         value: 'invalid-uuid'
       };
@@ -472,12 +476,11 @@ describe('Custom Fields Tools', () => {
   describe('create_enum_option', () => {
     it('should create an enum option successfully', async () => {
       const optionData = {
-        name: 'Critical',
-        color: '#FF0000'
+        name: 'Critical'
       };
       // The wire payload renames `name` to `value` per the Freelo API
       // contract (#13).
-      const wirePayload = { value: 'Critical', color: '#FF0000' };
+      const wirePayload = { value: 'Critical' };
       const mockResponse = {
         id: ENUM_OPTION_UUID,
         value: 'Critical'
@@ -656,7 +659,7 @@ describe('Custom Fields Tools', () => {
       expect(Array.isArray(types)).toBe(true);
 
       // 2. Create a text custom field
-      const fieldData = { name: 'Client Name', type: 'text' };
+      const fieldData = { name: 'Client Name', type: TEXT_TYPE_UUID };
       const mockCreatedField = { id: CUSTOM_FIELD_UUID, name: 'Client Name', type: 'text' };
       mockFreeloApi('POST', `/custom-field/create/${TEST_DATA.projectId}`, 200, mockCreatedField, fieldData);
       const createResult = await tools.create_custom_field.handler({
@@ -669,11 +672,11 @@ describe('Custom Fields Tools', () => {
 
       // 3. Set a value on a task
       const valueData = {
-        task_id: TEST_DATA.taskId,
+        task_id: '12345',
         custom_field_uuid: CUSTOM_FIELD_UUID,
         value: 'Acme Corp'
       };
-      mockFreeloApi('POST', '/custom-field/add-or-edit-value', 200, { success: true }, valueData);
+      mockFreeloApi('POST', '/custom-field/add-or-edit-value', 200, { success: true }, fieldValueWire(valueData));
       const valueResult = await tools.add_or_edit_field_value.handler({ valueData });
       expect(isValidResponse(valueResult)).toBe(true);
       expect(getResponseData(valueResult)).toHaveProperty('success', true);
@@ -733,7 +736,7 @@ describe('Custom Fields Tools', () => {
   describe('enum custom fields workflow', () => {
     it('should handle enum create, options, and assignment workflow', async () => {
       // 1. Create an enum custom field
-      const fieldData = { name: 'Priority', type: 'select' };
+      const fieldData = { name: 'Priority', type: ENUM_TYPE_UUID };
       const mockCreatedField = { id: CUSTOM_FIELD_UUID, name: 'Priority', type: 'select' };
       mockFreeloApi('POST', `/custom-field/create/${TEST_DATA.projectId}`, 200, mockCreatedField, fieldData);
       const createFieldResult = await tools.create_custom_field.handler({
@@ -743,8 +746,8 @@ describe('Custom Fields Tools', () => {
       expect(isValidResponse(createFieldResult)).toBe(true);
 
       // 2. Create enum options
-      const option1Data = { name: 'High', color: '#FF0000' };
-      const option1Wire = { value: 'High', color: '#FF0000' };
+      const option1Data = { name: 'High' };
+      const option1Wire = { value: 'High' };
       mockFreeloApi('POST', `/custom-field-enum/create/${CUSTOM_FIELD_UUID}`, 200, {
         id: ENUM_OPTION_UUID,
         value: 'High'
@@ -783,12 +786,12 @@ describe('Custom Fields Tools', () => {
 
       // 5. Assign enum value to task
       const enumValueData = {
-        task_id: TEST_DATA.taskId,
+        task_id: '12345',
         custom_field_uuid: CUSTOM_FIELD_UUID,
         enum_option_uuid: ENUM_OPTION_UUID
       };
       const enumValueWire = {
-        task_id: TEST_DATA.taskId,
+        task_id: 12345,
         custom_field_uuid: CUSTOM_FIELD_UUID,
         value: ENUM_OPTION_UUID
       };

@@ -6,14 +6,14 @@ import nock from 'nock'; // Import nock library
 // Test data from real Freelo account
 // Use mock data for testing instead of real IDs
 export const TEST_DATA = {
-  projectId: 'mockProjectId123',
-  tasklistId: 'mockTasklistId456',
-  taskId: 'mockTaskId789',
-  subtaskId: 'mockSubtaskId101',
-  commentId: 'mockCommentId112',
+  projectId: '90123',
+  tasklistId: '90456',
+  taskId: '90789',
+  subtaskId: '90101',
+  commentId: '90112',
   labelId: 28131, // Numeric label ID (Freelo uses numeric IDs for labels)
-  userId: 'mockUserId141',
-  fileUuid: 'mockFileUuid151'
+  userId: '90141',
+  fileUuid: '3fa85f64-5717-4562-b3fc-2c963f66a151'
 };
 
 // Use mock environment variables for testing

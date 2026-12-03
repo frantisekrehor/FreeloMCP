@@ -8,7 +8,8 @@ import { getApiClient } from '../utils/authHelper.js';
 import { formatResponse } from '../utils/responseFormatter.js';
 import { withErrorHandling } from '../utils/errorHandler.js';
 import { registerToolWithMetadata } from '../utils/registerToolWithMetadata.js';
-import { SubtaskSchema, createArrayResponseSchema, pageSchema } from '../utils/schemas.js';
+import { formatPaginatedResponse } from '../utils/paginationHelper.js';
+import { SubtaskSchema, createArrayResponseSchema, pageSchema, idString } from '../utils/schemas.js';
 
 export function registerSubtasksTools(server) {
   // Create subtask
@@ -17,7 +18,7 @@ export function registerSubtasksTools(server) {
     'create_subtask',
     'Creates a subtask under an existing task. Subtasks help break down complex tasks into smaller, manageable pieces. Each subtask can have its own assignment, description, and due date. Useful for detailed task decomposition and better progress tracking. Use get_subtasks to list existing subtasks.',
     {
-      taskId: z.string().describe('Unique parent task identifier (numeric string, e.g., "25368707"). The subtask will be created under this task. Get from get_all_tasks or get_task_details.'),
+      taskId: idString.describe('Unique parent task identifier (numeric string, e.g., "25368707"). The subtask will be created under this task. Get from get_all_tasks or get_task_details.'),
       subtaskData: z.object({
         name: z.string().describe('Subtask name - clear and actionable (e.g., "Write unit tests", "Review code", "Update documentation")'),
         description: z.string().optional().describe('Optional: Detailed subtask description with context or requirements'),
@@ -55,14 +56,14 @@ export function registerSubtasksTools(server) {
     'get_subtasks',
     'Fetches all subtasks belonging to a parent task. Returns a list of subtasks with their names, statuses, assignments, and due dates. Essential for understanding task breakdown and progress on complex tasks. Use this before marking tasks complete to ensure all subtasks are done.',
     {
-      taskId: z.string().describe('Unique parent task identifier (numeric string, e.g., "25368707"). Returns all subtasks under this task. Get from get_all_tasks or get_task_details.'),
+      taskId: idString.describe('Unique parent task identifier (numeric string, e.g., "25368707"). Returns all subtasks under this task. Get from get_all_tasks or get_task_details.'),
       p: pageSchema
     },
     withErrorHandling('get_subtasks', async ({ taskId, p }) => {
       const apiClient = getApiClient();
       const params = p !== undefined ? { p } : {};
       const response = await apiClient.get(`/task/${taskId}/subtasks`, { params });
-      return formatResponse(response.data);
+      return formatPaginatedResponse(response.data, formatResponse, 'p');
     }),
     {
       outputSchema: createArrayResponseSchema(SubtaskSchema)

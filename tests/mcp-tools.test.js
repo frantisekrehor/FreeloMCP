@@ -133,12 +133,12 @@ describe('MCP Tools', () => {
       const projectData = {
         name: projectName,
         currency_iso: 'CZK',
-        project_owner_id: TEST_DATA.userId
+        project_owner_id: '39682'
       };
 
-      // Mock the API call (match request body)
+      // Mock the API call (match request body): the owner id goes out as an integer
       const mockCreatedProject = { ...projectData, id: TEST_DATA.projectId + '-new' };
-      mockFreeloApi('POST', '/projects', 200, mockCreatedProject, projectData);
+      mockFreeloApi('POST', '/projects', 200, mockCreatedProject, { ...projectData, project_owner_id: 39682 });
 
       // Call the tool handler
       const result = await tools.create_project.handler({
@@ -623,10 +623,10 @@ describe('MCP Tools', () => {
   // Test find_available_labels tool (renamed from get_task_labels)
   describe('find_available_labels', () => {
     it('should return task labels successfully using mocks', async () => {
-      // Mock the API call - tool uses /project-labels/find-available
-      const mockLabels = [{ id: TEST_DATA.labelId, name: 'Mock Label 1', color: '#ff0000' }];
+      // Mock the API call - task labels by default (uuid, no numeric id)
+      const mockLabels = { labels: [{ id: TEST_DATA.labelId, uuid: '3fa85f64-5717-4562-b3fc-2c963f66afa6', name: 'Mock Label 1', color: '#e9483a' }] };
       nock(TEST_ENV.FREELO_API_BASE_URL)
-        .get('/project-labels/find-available')
+        .get('/task-labels/find-available')
         .query(true)
         .reply(200, mockLabels);
 
@@ -826,15 +826,15 @@ describe('MCP Tools', () => {
       expect(createdCommentData).toHaveProperty('content', commentText);
 
       // --- 4. Add Labels ---
-      const labelIds = [Number(TEST_DATA.labelId)];
-      mockFreeloApi('POST', `/task-labels/add-to-task/${mockCreatedTaskId}`, 200, { status: 'success' }, { labels: [{ id: Number(TEST_DATA.labelId) }] });
-      const addLabelsResult = await tools.add_labels_to_task.handler({ taskId: mockCreatedTaskId, labelIds });
+      const labelUuids = ['3fa85f64-5717-4562-b3fc-2c963f66afa6'];
+      mockFreeloApi('POST', `/task-labels/add-to-task/${mockCreatedTaskId}`, 200, { status: 'success' }, { labels: [{ uuid: labelUuids[0] }] });
+      const addLabelsResult = await tools.add_labels_to_task.handler({ taskId: mockCreatedTaskId, labelUuids });
       expect(isValidResponse(addLabelsResult)).toBe(true);
       expect(getResponseData(addLabelsResult)).toHaveProperty('status', 'success');
 
       // --- 5. Remove Labels ---
-      mockFreeloApi('POST', `/task-labels/remove-from-task/${mockCreatedTaskId}`, 200, { status: 'success' }, { labels: [{ id: Number(TEST_DATA.labelId) }] });
-      const removeLabelsResult = await tools.remove_labels_from_task.handler({ taskId: mockCreatedTaskId, labelIds });
+      mockFreeloApi('POST', `/task-labels/remove-from-task/${mockCreatedTaskId}`, 200, { status: 'success' }, { labels: [{ uuid: labelUuids[0] }] });
+      const removeLabelsResult = await tools.remove_labels_from_task.handler({ taskId: mockCreatedTaskId, labelUuids });
       expect(isValidResponse(removeLabelsResult)).toBe(true);
       expect(getResponseData(removeLabelsResult)).toHaveProperty('status', 'success');
 

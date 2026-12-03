@@ -8,26 +8,29 @@ import { getApiClient } from '../utils/authHelper.js';
 import { formatResponse } from '../utils/responseFormatter.js';
 import { withErrorHandling } from '../utils/errorHandler.js';
 import { registerToolWithMetadata } from '../utils/registerToolWithMetadata.js';
-import { unwrapPaginatedResponse } from '../utils/paginationHelper.js';
-import { createArrayResponseSchema } from '../utils/schemas.js';
+import { formatPaginatedResponse } from '../utils/paginationHelper.js';
+import { createArrayResponseSchema, pageSchema, idString } from '../utils/schemas.js';
 
 export function registerInvoicesTools(server) {
   // Get issued invoices
   registerToolWithMetadata(
     server,
     'get_issued_invoices',
-    'Fetches issued invoices with filtering options. Use this to retrieve client invoices for accounting, billing reports, or financial analysis. Supports filtering by project and date range. Essential for tracking billable work and generating financial reports.',
+    'Fetches invoices issued in Freelo by you (invoices of other users are not returned), newest first, 100 per page. Filter by projects and by issue date range. An invoice can cover several projects; the project of each row is in get_invoice_detail.',
     {
       filters: z.object({
-        project_id: z.string().optional().describe('Filter by project ID (numeric string, e.g., "197352"). Get from get_projects or get_all_projects.'),
-        date_from: z.string().optional().describe('Filter invoices from this date in format YYYY-MM-DD (e.g., "2025-10-01")'),
-        date_to: z.string().optional().describe('Filter invoices to this date in format YYYY-MM-DD (e.g., "2025-10-31")')
+        projects_ids: z.array(z.number().int().positive()).optional().describe('Only invoices with at least one item in these projects (e.g., [197352]). Get from get_projects or get_all_projects.'),
+        date_range: z.object({
+          date_from: z.string().optional().describe('Issued on or after, YYYY-MM-DD (e.g., "2025-10-01")'),
+          date_to: z.string().optional().describe('Issued on or before, YYYY-MM-DD (e.g., "2025-10-31")')
+        }).optional().describe('Issue date range'),
+        p: pageSchema
       }).optional().describe('Optional filters for invoices')
     },
     withErrorHandling('get_issued_invoices', async ({ filters = {} }) => {
       const apiClient = getApiClient();
       const response = await apiClient.get('/issued-invoices', { params: filters });
-      return formatResponse(unwrapPaginatedResponse(response.data));
+      return formatPaginatedResponse(response.data, formatResponse, 'filters.p');
     }),
     {
       outputSchema: createArrayResponseSchema(z.object({ id: z.number(), number: z.string(), amount: z.number() }))
@@ -40,7 +43,7 @@ export function registerInvoicesTools(server) {
     'get_invoice_detail',
     'Fetches detailed information about a specific invoice, including line items, work reports, amounts, and status. Use this to review invoice details before sending to clients or for detailed accounting records. Get invoice IDs from get_issued_invoices.',
     {
-      invoiceId: z.string().describe('Unique invoice identifier (numeric string, e.g., "12345"). Get from get_issued_invoices response.')
+      invoiceId: idString.describe('Unique invoice identifier (numeric string, e.g., "12345"). Get from get_issued_invoices response.')
     },
     withErrorHandling('get_invoice_detail', async ({ invoiceId }) => {
       const apiClient = getApiClient();
@@ -58,7 +61,7 @@ export function registerInvoicesTools(server) {
     'download_invoice_reports',
     'Downloads work reports and time tracking data associated with an invoice. Use this to get detailed breakdown of billable work for client transparency or internal auditing. Returns work report data that was included in the invoice calculation.',
     {
-      invoiceId: z.string().describe('Unique invoice identifier (numeric string, e.g., "12345"). Get from get_issued_invoices or get_invoice_detail.')
+      invoiceId: idString.describe('Unique invoice identifier (numeric string, e.g., "12345"). Get from get_issued_invoices or get_invoice_detail.')
     },
     withErrorHandling('download_invoice_reports', async ({ invoiceId }) => {
       const apiClient = getApiClient();
@@ -76,7 +79,7 @@ export function registerInvoicesTools(server) {
     'get_invoice_reports_json',
     'Fetches work reports associated with an invoice as structured JSON data (unlike download_invoice_reports which returns CSV). Returns detailed work report entries with project, tasklist, and user information. Ideal for programmatic processing of invoice data.',
     {
-      invoiceId: z.string().describe('Unique invoice identifier (numeric string, e.g., "12345"). Get from get_issued_invoices or get_invoice_detail.')
+      invoiceId: idString.describe('Unique invoice identifier (numeric string, e.g., "12345"). Get from get_issued_invoices or get_invoice_detail.')
     },
     withErrorHandling('get_invoice_reports_json', async ({ invoiceId }) => {
       const apiClient = getApiClient();
@@ -96,13 +99,17 @@ export function registerInvoicesTools(server) {
   registerToolWithMetadata(
     server,
     'mark_as_invoiced',
-    'Marks an invoice as invoiced (sent to client). Use this to track invoice status and indicate that the invoice has been delivered to the client. Important for invoice lifecycle management and accounting workflows. Get invoice IDs from get_issued_invoices.',
+    'Links a Freelo invoice to the invoice issued in an external accounting tool (Fakturoid, iDoklad, ...): stores its URL and the client name. Work reports are not changed (they are invoiced when the invoice is issued in Freelo). Calling it again overwrites the link already attached, including one created by the Fakturoid/iDoklad integration, and the link cannot be removed via API. Only the invoice author can call it. Get invoice IDs from get_issued_invoices.',
     {
-      invoiceId: z.string().describe('Unique invoice identifier to mark as invoiced (numeric string, e.g., "12345"). Get from get_issued_invoices response.')
+      invoiceId: idString.describe('Unique invoice identifier (numeric string, e.g., "12345"). Get from get_issued_invoices response.'),
+      invoiceData: z.object({
+        url: z.string().url().describe('URL of the invoice detail in the external tool (e.g., "https://app.fakturoid.cz/firma/invoices/123")'),
+        subject: z.string().min(1).describe('Client (company) name shown with the link')
+      }).describe('External invoice to attach')
     },
-    withErrorHandling('mark_as_invoiced', async ({ invoiceId }) => {
+    withErrorHandling('mark_as_invoiced', async ({ invoiceId, invoiceData }) => {
       const apiClient = getApiClient();
-      const response = await apiClient.post(`/issued-invoice/${invoiceId}/mark-as-invoiced`);
+      const response = await apiClient.post(`/issued-invoice/${invoiceId}/mark-as-invoiced`, invoiceData);
       return formatResponse(response.data);
     }),
     {

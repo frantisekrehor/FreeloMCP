@@ -76,6 +76,12 @@ export function initializeMcpServer() {
 }
 
 // Function to start stdio server (for bin/npx usage)
+/** Version and number of tools, for the HTTP/SSE banners and /health. */
+export function serverInfo() {
+  const server = initializeMcpServer();
+  return { version: pkg.version, toolCount: Object.keys(server._registeredTools || {}).length };
+}
+
 export async function startStdioServer() {
   const serverInstance = initializeMcpServer();
   const transport = new StdioServerTransport();

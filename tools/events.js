@@ -8,6 +8,7 @@ import { getApiClient } from '../utils/authHelper.js';
 import { formatResponse } from '../utils/responseFormatter.js';
 import { withErrorHandling } from '../utils/errorHandler.js';
 import { registerToolWithMetadata } from '../utils/registerToolWithMetadata.js';
+import { formatPaginatedResponse } from '../utils/paginationHelper.js';
 import { createArrayResponseSchema } from '../utils/schemas.js';
 
 export function registerEventsTools(server) {
@@ -26,13 +27,13 @@ export function registerEventsTools(server) {
           date_to: z.string().describe('End date in format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (e.g., "2025-10-31")')
         }).optional().describe('Filter events within date range. Essential for period reports and historical analysis.'),
         tasks_ids: z.array(z.number()).optional().describe('Filter by task IDs (numeric array, e.g., [12345, 67890]). Use to see all activity for specific tasks.'),
-        p: z.number().optional().describe('Page number for pagination, starts at 0 (default: 0). Critical for large event sets to avoid token limits.')
+        p: z.number().int().nonnegative().optional().describe('Page number for pagination, starts at 0 (default: 0), 100 per page; the response says whether more pages exist. Critical for large event sets to avoid token limits.')
       }).optional().describe('Optional filters - combine multiple for precise queries')
     },
     withErrorHandling('get_events', async ({ filters = {} }) => {
       const apiClient = getApiClient();
       const response = await apiClient.get('/events', { params: filters });
-      return formatResponse(response.data);
+      return formatPaginatedResponse(response.data, formatResponse, 'filters.p');
     }),
     {
       outputSchema: createArrayResponseSchema(z.object({ id: z.number(), type: z.string(), date: z.string() }))

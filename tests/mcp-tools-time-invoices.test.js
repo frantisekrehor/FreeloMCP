@@ -121,48 +121,30 @@ describe('Time Tracking/Work Reports/Invoices Tools', () => {
   });
 
   describe('edit_time_tracking', () => {
-    it('should edit the active time tracking session', async () => {
-      const trackingData = {
-        task_id: TEST_DATA.taskId,
-        description: 'Updated work description'
-      };
-      const mockResponse = {
-        id: 3001,
-        task_id: TEST_DATA.taskId,
-        description: 'Updated work description',
-        status: 'running'
-      };
-      mockFreeloApi('POST', '/timetracking/edit', 200, mockResponse, trackingData);
+    it('should edit the active time tracking session (task_id as integer, note)', async () => {
+      const mockResponse = { id: 3001, task_id: 12345, note: 'Updated work description', status: 'running' };
+      mockFreeloApi('POST', '/timetracking/edit', 200, mockResponse, { task_id: 12345, note: 'Updated work description' });
 
-      const result = await tools.edit_time_tracking.handler({ trackingData });
+      const result = await tools.edit_time_tracking.handler({ trackingData: { taskId: '12345', note: 'Updated work description' } });
 
       expect(isValidResponse(result)).toBe(true);
       const data = getResponseData(result);
       expect(data).toHaveProperty('id', 3001);
-      expect(data).toHaveProperty('description', 'Updated work description');
-      expect(data).toHaveProperty('task_id', TEST_DATA.taskId);
+      expect(data).toHaveProperty('note', 'Updated work description');
     });
 
-    it('should edit only description without changing task', async () => {
-      const trackingData = {
-        description: 'Just updating the description'
-      };
-      const mockResponse = {
-        id: 3002,
-        description: 'Just updating the description',
-        status: 'running'
-      };
-      mockFreeloApi('POST', '/timetracking/edit', 200, mockResponse, trackingData);
+    it('should edit only the note without changing task', async () => {
+      const mockResponse = { id: 3002, note: 'Just updating the note', status: 'running' };
+      mockFreeloApi('POST', '/timetracking/edit', 200, mockResponse, { note: 'Just updating the note' });
 
-      const result = await tools.edit_time_tracking.handler({ trackingData });
+      const result = await tools.edit_time_tracking.handler({ trackingData: { note: 'Just updating the note' } });
 
       expect(isValidResponse(result)).toBe(true);
-      const data = getResponseData(result);
-      expect(data).toHaveProperty('description', 'Just updating the description');
+      expect(getResponseData(result)).toHaveProperty('note', 'Just updating the note');
     });
 
     it('should handle errors when no timer is active', async () => {
-      const trackingData = { description: 'Update' };
+      const trackingData = { note: 'Update' };
       mockFreeloApi('POST', '/timetracking/edit', 404, {
         error: 'Not Found',
         message: 'No active time tracking session'
@@ -687,18 +669,18 @@ describe('Time Tracking/Work Reports/Invoices Tools', () => {
       expect(startData).toHaveProperty('status', 'running');
 
       // Edit tracking
-      const editData = { description: 'Working on feature X' };
+      const editData = { note: 'Working on feature X' };
       mockFreeloApi('POST', '/timetracking/edit', 200, {
         id: 7001,
         task_id: TEST_DATA.taskId,
-        description: 'Working on feature X',
+        note: 'Working on feature X',
         status: 'running'
       }, editData);
 
       const editResult = await tools.edit_time_tracking.handler({ trackingData: editData });
       expect(isValidResponse(editResult)).toBe(true);
       const editResultData = getResponseData(editResult);
-      expect(editResultData).toHaveProperty('description', 'Working on feature X');
+      expect(editResultData).toHaveProperty('note', 'Working on feature X');
 
       // Stop tracking
       mockFreeloApi('POST', '/timetracking/stop', 200, {

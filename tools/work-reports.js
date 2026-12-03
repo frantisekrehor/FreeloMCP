@@ -8,8 +8,8 @@ import { getApiClient } from '../utils/authHelper.js';
 import { formatResponse } from '../utils/responseFormatter.js';
 import { withErrorHandling } from '../utils/errorHandler.js';
 import { registerToolWithMetadata } from '../utils/registerToolWithMetadata.js';
-import { unwrapPaginatedResponse } from '../utils/paginationHelper.js';
-import { WorkReportSchema, createArrayResponseSchema, pageSchema } from '../utils/schemas.js';
+import { formatPaginatedResponse } from '../utils/paginationHelper.js';
+import { WorkReportSchema, createArrayResponseSchema, pageSchema, idString } from '../utils/schemas.js';
 
 /**
  * Convert an amount in currency units (e.g., 87.5) to the Freelo wire format:
@@ -26,8 +26,8 @@ export function registerWorkReportsTools(server) {
     'Fetches work reports with powerful filtering options. Work reports track time spent on tasks - essential for billing, productivity analysis, and project reporting. Supports filtering by projects, users, task labels, and date ranges. Use this for generating timesheets, analyzing team productivity, or preparing client invoices.',
     {
       filters: z.object({
-        projects_ids: z.array(z.string()).optional().describe('Filter by project IDs (numeric strings, e.g., ["197352", "198000"]). Get from get_projects or get_all_projects.'),
-        users_ids: z.array(z.string()).optional().describe('Filter by user IDs (numeric strings, e.g., ["12345", "67890"]). Get from get_users or get_project_workers.'),
+        projects_ids: z.array(idString).optional().describe('Filter by project IDs (numeric strings, e.g., ["197352", "198000"]). Get from get_projects or get_all_projects.'),
+        users_ids: z.array(idString).optional().describe('Filter by user IDs (numeric strings, e.g., ["12345", "67890"]). Get from get_users or get_project_workers.'),
         tasks_labels: z.array(z.string()).optional().describe('Filter by task label UUIDs (not names). Get label UUIDs from find_available_labels.'),
         date_reported_range: z.object({
           date_from: z.string().describe('Start date in format YYYY-MM-DD (e.g., "2025-10-01")'),
@@ -39,21 +39,8 @@ export function registerWorkReportsTools(server) {
     withErrorHandling('get_work_reports', async ({ filters = {} }) => {
       const apiClient = getApiClient();
       const response = await apiClient.get('/work-reports', { params: filters });
-      const items = unwrapPaginatedResponse(response.data);
-      const { total, count, page, per_page } = response.data ?? {};
-      // Reports come newest first, 100 per page. Without the metadata the
-      // caller cannot tell that older reports were left out, so pass it on.
-      if (Array.isArray(items) && total !== undefined) {
-        const result = formatResponse({ items, pagination: { total, count, page, per_page } });
-        const hasNext = (page + 1) * per_page < total;
-        result.content.unshift({
-          type: 'text',
-          text: `Found ${items.length} items (page ${page}, ${total} total, ${per_page} per page). `
-            + (hasNext ? `More reports exist: call again with filters.p = ${page + 1}.\n\n` : 'This is the last page.\n\n')
-        });
-        return result;
-      }
-      return formatResponse(items);
+      // Reports come newest first, 100 per page: keep the pagination metadata.
+      return formatPaginatedResponse(response.data, formatResponse, 'filters.p');
     }),
     {
       outputSchema: createArrayResponseSchema(WorkReportSchema)
@@ -66,7 +53,7 @@ export function registerWorkReportsTools(server) {
     'create_work_report',
     'Creates a new work report (time entry) for a specific task. Work reports track time spent on tasks for billing, productivity analysis, and project reporting. Use this after completing work on a task or at end of day for timesheet entry. For real-time tracking, use start_time_tracking instead.',
     {
-      taskId: z.string().describe('Unique task identifier (numeric string, e.g., "12345"). Get from get_all_tasks, get_tasklist_tasks, or get_task_details.'),
+      taskId: idString.describe('Unique task identifier (numeric string, e.g., "12345"). Get from get_all_tasks, get_tasklist_tasks, or get_task_details.'),
       reportData: z.object({
         minutes: z.number().describe('Number of minutes worked (e.g., 120 for 2 hours, 30 for half hour). Will be converted to hours in reports.'),
         date: z.string().describe('Date of work in format YYYY-MM-DD (e.g., "2025-10-11"), or YYYY-MM-DD HH:MM (e.g., "2025-10-11 09:30") to also set the start time. Usually today\'s date or past date for retroactive entries.'),
@@ -117,7 +104,7 @@ export function registerWorkReportsTools(server) {
     'update_work_report',
     'Updates an existing work report. Use this to correct time entries, update descriptions, or change the date of logged work. Useful for fixing mistakes in timesheets or adding details to previously logged work. Get work report IDs from get_work_reports.',
     {
-      workReportId: z.string().describe('Unique work report identifier (numeric string, e.g., "12345"). Get from get_work_reports response.'),
+      workReportId: idString.describe('Unique work report identifier (numeric string, e.g., "12345"). Get from get_work_reports response.'),
       reportData: z.object({
         minutes: z.number().optional().describe('Optional: Updated number of minutes worked (e.g., 120 for 2 hours)'),
         date: z.string().optional().describe('Optional: Updated date in format YYYY-MM-DD (e.g., "2025-10-11"), or YYYY-MM-DD HH:MM (e.g., "2025-10-11 09:30") to also set the start time'),
@@ -153,7 +140,7 @@ export function registerWorkReportsTools(server) {
     'delete_work_report',
     'Permanently deletes a work report (time entry). WARNING: This action is irreversible! Use this to remove incorrect time entries or duplicate reports. Consider using update_work_report to fix mistakes instead of deleting. Get work report IDs from get_work_reports.',
     {
-      workReportId: z.string().describe('Unique work report identifier to permanently delete (numeric string, e.g., "12345"). WARNING: This is irreversible! Get from get_work_reports response.')
+      workReportId: idString.describe('Unique work report identifier to permanently delete (numeric string, e.g., "12345"). WARNING: This is irreversible! Get from get_work_reports response.')
     },
     withErrorHandling('delete_work_report', async ({ workReportId }) => {
       const apiClient = getApiClient();

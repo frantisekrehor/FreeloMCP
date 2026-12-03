@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomUUID } from 'crypto';
 
 /**
  * Freelo MCP Server - SSE Transport
@@ -21,10 +22,24 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
-import { initializeMcpServer } from './mcp-server.js';
+import { initializeMcpServer, serverInfo } from './mcp-server.js';
+
+const INFO = serverInfo();
+import { listenHost, bearerTokenGuard, localOriginGuard, assertSafeExposure } from './utils/httpGuard.js';
+
 
 // Load environment variables
 dotenv.config();
+
+// After dotenv: HOST and MCP_AUTH_TOKEN may come from .env.
+// Remote callers must not write local files (download_file savePath).
+process.env.FREELO_MCP_REMOTE = '1';
+try {
+  assertSafeExposure();
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
 
 // Validate environment variables
 if (!process.env.FREELO_EMAIL || !process.env.FREELO_API_KEY || !process.env.FREELO_USER_AGENT) {
@@ -34,7 +49,10 @@ if (!process.env.FREELO_EMAIL || !process.env.FREELO_API_KEY || !process.env.FRE
 }
 
 const app = express();
+// Before cors(): a preflight from a foreign Origin must not get CORS headers.
+app.use(localOriginGuard());
 app.use(cors());
+app.use(bearerTokenGuard());
 app.use(express.json());
 
 // Store active transports by session ID
@@ -51,7 +69,7 @@ app.get('/sse', async (req, res) => {
   const transport = new SSEServerTransport('/message', res);
 
   // Store transport for POST endpoint access
-  const sessionId = Math.random().toString(36).substring(7);
+  const sessionId = randomUUID();
   transports.set(sessionId, transport);
 
   // Set session ID in response header
@@ -105,7 +123,7 @@ app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     service: 'freelo-mcp-sse',
-    version: '2.1.0',
+    version: INFO.version,
     activeConnections: transports.size,
     endpoints: {
       sse: '/sse',
@@ -118,7 +136,8 @@ app.get('/health', (req, res) => {
 // Start server
 const PORT = process.env.PORT || process.argv[2] || 3000;
 
-app.listen(PORT, () => {
+const HOST = listenHost();
+app.listen(PORT, HOST, () => {
   console.log(`\n⚠️  ═══════════════════════════════════════════════════════`);
   console.log(`⚠️  DEPRECATION WARNING`);
   console.log(`⚠️  ═══════════════════════════════════════════════════════`);
@@ -134,13 +153,13 @@ app.listen(PORT, () => {
   console.log(`╔════════════════════════════════════════════════════════╗`);
   console.log(`║  Freelo MCP Server (SSE Transport - DEPRECATED)       ║`);
   console.log(`╠════════════════════════════════════════════════════════╣`);
-  console.log(`║  Server running on: http://localhost:${PORT.toString().padEnd(21)}║`);
-  console.log(`║  SSE endpoint:      http://localhost:${PORT}/sse${' '.repeat(15)}║`);
-  console.log(`║  Health check:      http://localhost:${PORT}/health${' '.repeat(11)}║`);
+  console.log(`║  Server running on: http://${HOST}:${PORT.toString().padEnd(21)}║`);
+  console.log(`║  SSE endpoint:      http://${HOST}:${PORT}/sse${' '.repeat(15)}║`);
+  console.log(`║  Health check:      http://${HOST}:${PORT}/health${' '.repeat(11)}║`);
   console.log(`╠════════════════════════════════════════════════════════╣`);
   console.log(`║  Environment:                                          ║`);
   console.log(`║    FREELO_EMAIL: ${process.env.FREELO_EMAIL?.substring(0, 20).padEnd(20)}       ║`);
-  console.log(`║    98 MCP tools available                             ║`);
+  console.log(`║    ${`${INFO.toolCount} MCP tools available`.padEnd(51)}║`);
   console.log(`╚════════════════════════════════════════════════════════╝`);
 });
 

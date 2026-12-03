@@ -26,10 +26,24 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import crypto from 'node:crypto';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { initializeMcpServer } from './mcp-server.js';
+import { initializeMcpServer, serverInfo } from './mcp-server.js';
+
+const INFO = serverInfo();
+import { listenHost, bearerTokenGuard, localOriginGuard, assertSafeExposure } from './utils/httpGuard.js';
+
 
 // Load environment variables
 dotenv.config();
+
+// After dotenv: HOST and MCP_AUTH_TOKEN may come from .env.
+// Remote callers must not write local files (download_file savePath).
+process.env.FREELO_MCP_REMOTE = '1';
+try {
+  assertSafeExposure();
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
 
 // Validate environment variables
 if (!process.env.FREELO_EMAIL || !process.env.FREELO_API_KEY || !process.env.FREELO_USER_AGENT) {
@@ -43,11 +57,14 @@ if (!process.env.FREELO_EMAIL || !process.env.FREELO_API_KEY || !process.env.FRE
  */
 async function main() {
   const app = express();
+  // Before cors(): a preflight from a foreign Origin must not get CORS headers.
+  app.use(localOriginGuard());
   app.use(cors({
     origin: '*',
     exposedHeaders: ['Mcp-Session-Id'],
-    allowedHeaders: ['Content-Type', 'Mcp-Session-Id', 'MCP-Protocol-Version', 'Accept']
+    allowedHeaders: ['Content-Type', 'Mcp-Session-Id', 'MCP-Protocol-Version', 'Accept', 'Authorization']
   }));
+  app.use(bearerTokenGuard());
 
   // IMPORTANT: Do NOT use express.json() or any body parser middleware
   // StreamableHTTPServerTransport needs raw request stream
@@ -119,7 +136,7 @@ async function main() {
     res.json({
       status: 'ok',
       service: 'freelo-mcp-http',
-      version: '2.4.0',
+      version: INFO.version,
       transport: 'streamable-http',
       endpoints: {
         mcp: '/mcp/v1/endpoint',
@@ -137,17 +154,18 @@ async function main() {
   // Start HTTP server
   const PORT = process.env.PORT || process.argv[2] || 3000;
 
-  app.listen(PORT, () => {
+  const HOST = listenHost();
+  app.listen(PORT, HOST, () => {
     console.log(`╔════════════════════════════════════════════════════════╗`);
     console.log(`║  Freelo MCP Server (Streamable HTTP Transport)        ║`);
     console.log(`╠════════════════════════════════════════════════════════╣`);
-    console.log(`║  Server running on: http://localhost:${String(PORT).padEnd(21)}║`);
+    console.log(`║  Server running on: http://${HOST}:${String(PORT).padEnd(21)}║`);
     console.log(`║  MCP endpoint:      /mcp/v1/endpoint                   ║`);
     console.log(`║  Health check:      /health                            ║`);
     console.log(`╠════════════════════════════════════════════════════════╣`);
     console.log(`║  Environment:                                          ║`);
     console.log(`║    FREELO_EMAIL: ${(process.env.FREELO_EMAIL || '').substring(0, 32).padEnd(32)}║`);
-    console.log(`║    98 MCP tools available                             ║`);
+    console.log(`║    ${`${INFO.toolCount} MCP tools available`.padEnd(51)}║`);
     console.log(`║  Transport: Streamable HTTP (Multi-Session)           ║`);
     console.log(`║  Pattern: One server + transport per session          ║`);
     console.log(`╚════════════════════════════════════════════════════════╝`);

@@ -209,7 +209,11 @@ PORT=3000
 FREELO_EMAIL=vas@email.cz
 FREELO_API_KEY=VAS_API_KLIC
 FREELO_USER_AGENT=FreeloMCP/3.0.0
+# HOST=0.0.0.0           # default 127.0.0.1 (jen tento počítač)
+# MCP_AUTH_TOKEN=tajne   # když je nastaven, server chce Authorization: Bearer tajne (kromě /health)
 ```
+
+Kdo se k HTTP/SSE serveru dostane, pracuje ve Freelu s vaším API klíčem. Proto server poslouchá jen na `127.0.0.1` a přijímá jen požadavky s localhost `Host` a `Origin` (ochrana proti webovým stránkám a DNS rebindingu). S `HOST` mimo localhost se bez `MCP_AUTH_TOKEN` nespustí (vědomé riziko: `MCP_ALLOW_UNAUTHENTICATED=1`).
 
 ### 3. SSE Transport (⚠️ Deprecated)
 
@@ -391,6 +395,7 @@ PORT=8080 npx -y freelo-mcp-sse
    - **Transport Type:** SSE
    - **SSE Endpoint URL:** `http://localhost:3000/sse`
    - **Message Endpoint URL:** `http://localhost:3000/message`
+   - Když běží n8n v Dockeru nebo na jiném stroji, server musí poslouchat do sítě (`HOST=0.0.0.0`) s tokenem (`MCP_AUTH_TOKEN`). V n8n pak přidejte hlavičku `Authorization: Bearer <token>`.
 
 3. Po připojení budete mít přístup ke všem 104 Freelo tools
 
@@ -428,20 +433,25 @@ ENV FREELO_EMAIL=vas@email.cz
 ENV FREELO_API_KEY=VAS_API_KLIC
 ENV FREELO_USER_AGENT="FreeloMCP/3.0.0 (vas@email.cz)"
 ENV PORT=3000
+# V kontejneru je nutné poslouchat do sítě, jinak je mapovaný port mrtvý.
+# Bez MCP_AUTH_TOKEN se server s HOST=0.0.0.0 nespustí.
+ENV HOST=0.0.0.0
 EXPOSE 3000
 CMD ["freelo-mcp-sse"]
 ```
 
 ```bash
 docker build -t freelo-mcp-sse .
-docker run -p 3000:3000 freelo-mcp-sse
+docker run -p 127.0.0.1:3000:3000 -e MCP_AUTH_TOKEN=dlouhy-nahodny-token freelo-mcp-sse
 ```
+
+Klient pak posílá `Authorization: Bearer dlouhy-nahodny-token`. S `HOST` mimo localhost se nekontroluje `Host` ani `Origin`, ochranu dává jen token.
 
 **Poznámky:**
 - SSE server podporuje multiple concurrent connections
 - Každé připojení má vlastní session ID
 - Session se automaticky vyčistí při odpojení klienta
-- CORS je povoleno pro všechny origins
+- Na localhostu server přijímá jen požadavky s localhost `Host` a `Origin`, ostatní dostanou 403
 
 ## 📚 Dostupné MCP Tools
 
@@ -449,30 +459,30 @@ docker run -p 3000:3000 freelo-mcp-sse
 
 | Kategorie | Počet | Popis |
 |-----------|-------|-------|
-| **Tasks** | 22 | CRUD úkolů, reminders, public links, estimates |
-| **Projects** | 13 | Správa projektů, šablony, archivace |
+| **Tasks** | 21 | CRUD úkolů, reminders, public links, estimates |
 | **Custom Fields** | 14 | Vlastní pole, enum options, values |
-| **Labels** | 9 | Vytváření, editace a správa štítků |
-| **Users** | 9 | Správa uživatelů, out-of-office, invite |
-| **Invoices** | 6 | Fakturace, reporty, označování |
-| **Tasklists** | 6 | Správa tasklistů, workers, templates |
-| **Work Reports** | 5 | CRUD work reports |
-| **Notes** | 5 | CRUD poznámek v projektech |
-| **Time Tracking** | 4 | Start/stop tracking, edit |
-| **Files** | 3 | Upload, download, listing souborů |
-| **Comments** | 3 | Komentáře na úkolech a souborech |
-| **Notifications** | 3 | Získání a správa notifikací |
-| **Pinned Items** | 3 | Připnuté položky v projektech |
-| **Subtasks** | 3 | Vytváření a správa podúkolů |
-| **Filters** | 3 | Custom filtry pro úkoly |
-| **Search** | 1 | Elasticsearch fulltext |
-| **Events** | 1 | Historie událostí |
-| **States** | 1 | Získání stavů (active, archived, atd.) |
+| **Projects** | 12 | Správa projektů, šablony, archivace |
+| **Labels** | 8 | Štítky úkolů (UUID) a projektů (ID) |
+| **Users** | 8 | Uživatelé, workers, pozvánky, out-of-office |
+| **Invoices** | 5 | Fakturace, reporty, propojení s externí fakturou |
+| **Tasklists** | 5 | Tasklisty, assignable workers, šablony |
+| **Work Reports** | 4 | CRUD výkazů práce |
+| **Notes** | 4 | CRUD poznámek |
+| **Comments** | 3 | Komentáře a přílohy |
+| **Files** | 3 | Soubory: seznam, upload, download |
+| **Filters** | 3 | Uložené filtry |
+| **Notifications** | 3 | Notifikace |
+| **Pinned Items** | 3 | Připnuté odkazy |
+| **Time Tracking** | 3 | Živé měření času |
+| **Subtasks** | 2 | Podúkoly |
+| **Events** | 1 | Historie změn (audit log) |
+| **Search** | 1 | Fulltext (Elasticsearch) |
+| **States** | 1 | Stavy úkolů |
 
 ### 🔥 Nejpoužívanější tools
 
 <details>
-<summary><b>Projects (18 tools)</b></summary>
+<summary><b>Projects + workers</b></summary>
 
 - `get_projects` - Získání vlastních aktivních projektů
 - `get_all_projects` - Všechny projekty (vlastní i sdílené) s pagination
@@ -489,8 +499,7 @@ docker run -p 3000:3000 freelo-mcp-sse
 - `archive_project` - Archivace projektu
 - `activate_project` - Aktivace projektu
 - `delete_project` - Smazání projektu
-- `invite_users_by_email` - Pozvání uživatelů emailem
-- `invite_users_by_ids` - Pozvání uživatelů podle ID
+- `invite_users` - Pozvání uživatelů podle ID nebo e-mailu
 - `remove_workers` - Odstranění pracovníků z projektu
 
 </details>
@@ -608,9 +617,9 @@ docker run -p 3000:3000 freelo-mcp-sse
 - get_project_tasklists, get_tasklist_details, get_assignable_workers
 - create_tasklist, create_tasklist_from_template (✅ opraveno)
 
-**Users (6):**
+**Users (8):**
 - get_users, get_out_of_office, set_out_of_office (✅ opraveno)
-- delete_out_of_office, invite_users_by_email, invite_users_by_ids (✅ opraveno)
+- delete_out_of_office, invite_users, remove_workers, get_project_workers, get_project_manager_of
 
 **Subtasks (2):**
 - create_subtask, get_subtasks
@@ -733,7 +742,7 @@ await get_all_tasks({
 await get_all_tasks({
   filters: {
     with_label: "urgent",
-    no_due_date: false,
+    no_due_date: true,   // jen úkoly bez termínu
     p: 0
   }
 })
@@ -741,6 +750,7 @@ await get_all_tasks({
 // Úkoly dokončené po termínu
 await get_all_tasks({
   filters: {
+    state_id: 5,         // dokončené (bez state_id vrací všechny stavy)
     finished_overdue: true,
     finished_date_range: {
       date_from: "2025-10-01",
@@ -756,10 +766,10 @@ await get_all_tasks({
 // 1. Spustit tracking na úkolu
 await start_time_tracking({ taskId: "25368707" })
 
-// 2. Upravit popis
+// 2. Upravit poznámku (přejde do výkazu po zastavení)
 await edit_time_tracking({
   trackingData: {
-    description: "Práce na feature XYZ"
+    note: "Práce na feature XYZ"
   }
 })
 
@@ -904,6 +914,33 @@ Příspěvky jsou vítány!
 5. Otevřete Pull Request
 
 ## 📝 Changelog
+
+### Nevydáno (fork, 2026-12) - tiché chyby proti API
+
+**Breaking:**
+
+- Neznámý nebo špatně umístěný parametr je chyba validace. Přejmenované parametry: `labelIds` → `labelUuids`/`labelNames`, `templateId` → `templateProjectId` + `templateTaskId`/`templateTasklistId`, `description` → `note` (time tracking), `type`/`item_id` → `link`/`taskId` (pin), filtry faktur `project_id`/`date_from` → `projects_ids`/`date_range`.
+- ID musí být číslo nebo UUID.
+- HTTP/SSE server poslouchá jen na `127.0.0.1`. Docker a vzdálení klienti potřebují `HOST=0.0.0.0` a `MCP_AUTH_TOKEN`.
+
+Nástroje hlásily úspěch, ale Freelo požadavek ignoroval nebo udělal něco jiného. Ověřeno proti živému API nebo proti specifikaci (`freelo-api.yaml`):
+
+- Vstup je striktní: neznámý nebo špatně umístěný parametr je chyba, dřív ho MCP SDK potichu zahodil.
+- Štítky úkolů: `add_labels_to_task` / `remove_labels_from_task` posílají UUID (`labelUuids`) nebo jména (`labelNames`); dřívější `{ id }` (oprava 12-13 ve v3.0.0) nic nedělalo. `find_available_labels` vrací štítky úkolů (`type: "project"` pro štítky projektů). `edit_label` a `add_label_to_project` už nepřepínají soukromý štítek na veřejný.
+- `get_all_tasks`: `state_id` 1 nebo 5 (dokončené; 2 API ignoruje), `no_due_date` / `finished_overdue` se posílají jako 1.
+- `get_issued_invoices` filtruje přes `projects_ids` a `date_range` (dřívější `project_id`, `date_from` API ignorovalo); `mark_as_invoiced` posílá povinné `url` a `subject`.
+- `edit_time_tracking` / `start_time_tracking`: `note` místo ignorovaného `description`, `task_id` jako číslo.
+- `pin_item` připne odkaz (`link` + `title`) nebo úkol (`taskId`); dřív vznikal odkaz `#` bez názvu.
+- `create_tasklist`: `budget` a `position` místo ignorovaných `description` a `color`.
+- `invite_users` posílá vždy `projects_ids` (číselně), `remove_workers` zpracuje ID i e-maily a bez nich vrátí chybu.
+- `create_task_reminder` posílá jen `remind_at` v pražském čase (připomínky jsou osobní); `set_out_of_office` bez `reason`, `create_custom_field` s UUID typu, `create_enum_option` bez `color`, `update_note` s povinným `name`.
+- Šablony: `create_task_from_template` / `create_tasklist_from_template` rozlišují ID šablonového projektu a ID úkolu/tasklistu.
+- Stránkování: seznamy vrací `pagination` a říkají, jak načíst další stránku; `get_all_projects`, `get_users`, `get_project_tasklists`, `get_issued_invoices` mají `p`.
+- `stop_time_tracking` už není označený jako idempotentní, `mark_as_invoiced` je označený jako destruktivní, `get_public_link` už není read-only (první volání odkaz vytvoří).
+- `download_file` umí `savePath` (uloží soubor místo base64 do kontextu). Zapisuje jen do `~/Downloads` a dočasné složky, jinam přes `FREELO_DOWNLOAD_DIR`; skryté složky ani existující soubory nepřepíše.
+- Bezpečnost: log chyb už neobsahuje hlavičku Authorization; ID se validují (číslo nebo UUID), takže `"5/finish"` ani `"abc"` neprojde; HTTP/SSE poslouchá na `127.0.0.1`, přijímá jen localhost Host a Origin, umí `MCP_AUTH_TOKEN` a bez něj se do sítě nespustí; `savePath` na HTTP/SSE nejde.
+- Delší timeout pro zápisy a upozornění, že zápis po timeoutu mohl proběhnout.
+- Contract test (`tests/mcp-tools-contract.test.js`) kontroluje požadavky všech tools proti `freelo-api.yaml`.
 
 ### v3.0.0 (2026-03-09) - Major Refactor & Complete Real API Validation! 🎯🧪
 

@@ -449,42 +449,35 @@ describe('Notes/Notifications/Events/Filters/PinnedItems/States Tools', () => {
 
   describe('pin_item', () => {
     it('should pin a task item successfully', async () => {
-      const itemData = { type: 'task', item_id: '12345' };
-      // The tool adds link: '#' when link is not provided
-      const expectedBody = { type: 'task', item_id: '12345', link: '#' };
       const mockResponse = { success: true };
-      mockFreeloApi('POST', `/project/${TEST_DATA.projectId}/pinned-items`, 200, mockResponse, expectedBody);
+      mockFreeloApi('POST', `/project/${TEST_DATA.projectId}/pinned-items`, 200, mockResponse, { link: 'https://app.freelo.io/task/12345' });
 
-      const result = await tools.pin_item.handler({ projectId: TEST_DATA.projectId, itemData });
+      const result = await tools.pin_item.handler({ projectId: TEST_DATA.projectId, itemData: { taskId: '12345' } });
 
       expect(isValidResponse(result)).toBe(true);
-      const data = getResponseData(result);
-      expect(data).toHaveProperty('success', true);
+      expect(getResponseData(result)).toHaveProperty('success', true);
     });
 
-    it('should pin an item with custom link', async () => {
-      const itemData = { type: 'note', item_id: '67890', link: 'https://example.com/docs' };
-      const mockResponse = { success: true };
-      mockFreeloApi('POST', `/project/${TEST_DATA.projectId}/pinned-items`, 200, mockResponse, itemData);
+    it('should pin an item with custom link and title', async () => {
+      const itemData = { link: 'https://example.com/docs', title: 'Docs' };
+      mockFreeloApi('POST', `/project/${TEST_DATA.projectId}/pinned-items`, 200, { success: true }, itemData);
 
       const result = await tools.pin_item.handler({ projectId: TEST_DATA.projectId, itemData });
 
       expect(isValidResponse(result)).toBe(true);
-      const data = getResponseData(result);
-      expect(data).toHaveProperty('success', true);
+      expect(getResponseData(result)).toHaveProperty('success', true);
     });
 
     it('should handle errors when pinning an item', async () => {
-      const itemData = { type: 'task', item_id: '99999' };
-      const expectedBody = { type: 'task', item_id: '99999', link: '#' };
       mockFreeloApi('POST', `/project/${TEST_DATA.projectId}/pinned-items`, 404, {
         error: 'Not Found',
         message: 'Item not found'
-      }, expectedBody);
+      }, { link: 'https://app.freelo.io/task/99999' });
 
-      const result = await tools.pin_item.handler({ projectId: TEST_DATA.projectId, itemData });
+      const result = await tools.pin_item.handler({ projectId: TEST_DATA.projectId, itemData: { taskId: '99999' } });
 
       expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).status).toBe(404);
     });
   });
 

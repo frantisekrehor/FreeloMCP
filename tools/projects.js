@@ -8,8 +8,8 @@ import { getApiClient } from '../utils/authHelper.js';
 import { formatResponse } from '../utils/responseFormatter.js';
 import { withErrorHandling } from '../utils/errorHandler.js';
 import { registerToolWithMetadata } from '../utils/registerToolWithMetadata.js';
-import { unwrapPaginatedResponse } from '../utils/paginationHelper.js';
-import { ProjectSchema, ProjectDetailedSchema, createArrayResponseSchema } from '../utils/schemas.js';
+import { formatPaginatedResponse } from '../utils/paginationHelper.js';
+import { ProjectSchema, ProjectDetailedSchema, createArrayResponseSchema, pageSchema, idString } from '../utils/schemas.js';
 
 export function registerProjectsTools(server) {
   registerToolWithMetadata(
@@ -30,12 +30,19 @@ export function registerProjectsTools(server) {
   registerToolWithMetadata(
     server,
     'get_all_projects',
-    'Fetches all projects in Freelo - both projects you own and projects shared with you. Supports pagination for large datasets. Use this when you need a comprehensive view of all accessible projects, including archived and template projects. For just your own projects, use get_projects for better performance.',
-    {},
-    withErrorHandling('get_all_projects', async () => {
+    'Fetches all projects in Freelo - both projects you own and projects shared with you, 100 per page (the response says whether more pages exist). Filter by project state to include archived or template projects. For just your own projects, use get_projects.',
+    {
+      filters: z.object({
+        states_ids: z.array(z.union([z.literal(1), z.literal(2), z.literal(3)])).optional().describe('Project states: 1=active, 2=archived, 3=template (e.g., [1, 2])'),
+        order_by: z.enum(['name', 'date_add', 'date_edited_at']).optional().describe('Sort column'),
+        order: z.enum(['asc', 'desc']).optional().describe('Sort direction'),
+        p: pageSchema
+      }).optional().describe('Optional filters')
+    },
+    withErrorHandling('get_all_projects', async ({ filters = {} }) => {
       const apiClient = getApiClient();
-      const response = await apiClient.get('/all-projects');
-      return formatResponse(unwrapPaginatedResponse(response.data));
+      const response = await apiClient.get('/all-projects', { params: filters });
+      return formatPaginatedResponse(response.data, formatResponse, 'filters.p');
     }),
     {
       outputSchema: createArrayResponseSchema(ProjectSchema)
@@ -57,7 +64,7 @@ export function registerProjectsTools(server) {
       const apiClient = getApiClient();
       const formattedData = { ...projectData };
       if (formattedData.project_owner_id !== undefined) {
-        formattedData.project_owner_id = String(formattedData.project_owner_id);
+        formattedData.project_owner_id = parseInt(formattedData.project_owner_id, 10);
       }
       const response = await apiClient.post('/projects', formattedData);
       return formatResponse(response.data);
@@ -72,7 +79,7 @@ export function registerProjectsTools(server) {
     'get_project_details',
     'Fetches detailed information about a specific project, including workers, tasklists, custom fields, and project settings. Use this after get_projects or get_all_projects to dive deeper into a specific project. Essential for understanding project structure before creating tasks or managing workers.',
     {
-      projectId: z.string().describe('Unique project identifier (numeric string, e.g., "197352"). Get project IDs from get_projects, get_all_projects, or other project listing tools.')
+      projectId: idString.describe('Unique project identifier (numeric string, e.g., "197352"). Get project IDs from get_projects, get_all_projects, or other project listing tools.')
     },
     withErrorHandling('get_project_details', async ({ projectId }) => {
       const apiClient = getApiClient();
@@ -89,7 +96,7 @@ export function registerProjectsTools(server) {
     'archive_project',
     'Archives a project in Freelo. Archived projects are hidden from default views but remain accessible via get_archived_projects. All project data, tasks, and history are preserved. This is reversible - use activate_project to restore. Archiving is recommended over deletion for completed projects.',
     {
-      projectId: z.string().describe('Unique project identifier to archive (numeric string, e.g., "197352"). Get from get_projects or get_all_projects.')
+      projectId: idString.describe('Unique project identifier to archive (numeric string, e.g., "197352"). Get from get_projects or get_all_projects.')
     },
     withErrorHandling('archive_project', async ({ projectId }) => {
       const apiClient = getApiClient();
@@ -106,7 +113,7 @@ export function registerProjectsTools(server) {
     'activate_project',
     'Activates an archived project in Freelo. The project will become visible in default views again and all functionality will be restored. Use this to un-archive projects that were previously archived. Get archived project IDs from get_archived_projects.',
     {
-      projectId: z.string().describe('Unique project identifier to activate (numeric string, e.g., "197352"). Must be an archived project - get IDs from get_archived_projects.')
+      projectId: idString.describe('Unique project identifier to activate (numeric string, e.g., "197352"). Must be an archived project - get IDs from get_archived_projects.')
     },
     withErrorHandling('activate_project', async ({ projectId }) => {
       const apiClient = getApiClient();
@@ -123,7 +130,7 @@ export function registerProjectsTools(server) {
     'delete_project',
     'Permanently deletes a project from Freelo. WARNING: This action is irreversible! All tasks, files, comments, and project data will be permanently lost. Consider using archive_project instead for completed projects to preserve data. Only use this when you are absolutely certain the project should be removed.',
     {
-      projectId: z.string().describe('Unique project identifier to permanently delete (numeric string, e.g., "197352"). WARNING: This is irreversible - all project data will be lost! Get from get_projects or get_all_projects.')
+      projectId: idString.describe('Unique project identifier to permanently delete (numeric string, e.g., "197352"). WARNING: This is irreversible - all project data will be lost! Get from get_projects or get_all_projects.')
     },
     withErrorHandling('delete_project', async ({ projectId }) => {
       const apiClient = getApiClient();
@@ -146,7 +153,7 @@ export function registerProjectsTools(server) {
       const apiClient = getApiClient();
       const params = page !== undefined ? { p: page } : {};
       const response = await apiClient.get('/invited-projects', { params });
-      return formatResponse(response.data);
+      return formatPaginatedResponse(response.data, formatResponse, 'page');
     }),
     {
       outputSchema: createArrayResponseSchema(ProjectSchema)
@@ -164,7 +171,7 @@ export function registerProjectsTools(server) {
       const apiClient = getApiClient();
       const params = page !== undefined ? { p: page } : {};
       const response = await apiClient.get('/archived-projects', { params });
-      return formatResponse(response.data);
+      return formatPaginatedResponse(response.data, formatResponse, 'page');
     }),
     {
       outputSchema: createArrayResponseSchema(ProjectSchema)
@@ -180,7 +187,7 @@ export function registerProjectsTools(server) {
         order_by: z.enum(['name', 'date_add', 'date_edited_at']).optional().describe('Sort column: "name" (alphabetically), "date_add" (creation date), or "date_edited_at" (last modification)'),
         order: z.enum(['asc', 'desc']).optional().describe('Sort direction: "asc" (ascending/A-Z/oldest first) or "desc" (descending/Z-A/newest first)'),
         tags: z.array(z.string()).optional().describe('Filter by template tags (array of tag strings)'),
-        users_ids: z.array(z.string()).optional().describe('Filter by user IDs who have access to templates (array of numeric strings)'),
+        users_ids: z.array(idString).optional().describe('Filter by user IDs who have access to templates (array of numeric strings)'),
         page: z.number().optional().describe('Page number for pagination, starts at 0')
       }).optional().describe('Optional filters for refining template results')
     },
@@ -189,7 +196,7 @@ export function registerProjectsTools(server) {
       const params = filters.page !== undefined ? { ...filters, p: filters.page } : filters;
       delete params.page;
       const response = await apiClient.get('/template-projects', { params });
-      return formatResponse(response.data);
+      return formatPaginatedResponse(response.data, formatResponse, 'filters.page');
     }),
     {
       outputSchema: createArrayResponseSchema(ProjectSchema)
@@ -201,20 +208,20 @@ export function registerProjectsTools(server) {
     'get_user_projects',
     'Fetches all projects accessible to a specific user (by user ID). Returns projects the user owns or has been invited to. Useful for viewing another team member\'s workload or project portfolio. Supports filtering by project state (active/archived/finished), sorting, and pagination. Get user IDs from get_users first.',
     {
-      userId: z.string().describe('Unique user identifier (numeric string, e.g., "12345"). Get user IDs from get_users or get_project_workers.'),
+      userId: idString.describe('Unique user identifier (numeric string, e.g., "12345"). Get user IDs from get_users or get_project_workers.'),
       filters: z.object({
-        states_ids: z.array(z.number()).optional().describe('Filter by project state IDs: 1=active, 2=archived, 3=template, 4=finished. Example: [1,4] for active and finished projects.'),
+        states_ids: z.array(z.union([z.literal(1), z.literal(2), z.literal(3)])).optional().describe('Filter by project state IDs: 1=active, 2=archived, 3=template. Example: [1,2] for active and archived projects.'),
         order_by: z.enum(['name', 'date_add', 'date_edited_at']).optional().describe('Sort column: "name", "date_add" (creation), or "date_edited_at" (last modified)'),
         order: z.enum(['asc', 'desc']).optional().describe('Sort direction: "asc" (A-Z/oldest first) or "desc" (Z-A/newest first)'),
-        page: z.number().optional().describe('Page number for pagination, starts at 0')
+        page: pageSchema.describe('Page number for pagination, starts at 0, 100 per page')
       }).optional().describe('Optional filters for refining results')
     },
     withErrorHandling('get_user_projects', async ({ userId, filters = {} }) => {
       const apiClient = getApiClient();
-      const params = filters.page !== undefined ? { ...filters, p: filters.page } : filters;
-      delete params.page;
+      const { page, ...params } = filters;
+      if (page !== undefined) params.p = page;
       const response = await apiClient.get(`/user/${userId}/all-projects`, { params });
-      return formatResponse(unwrapPaginatedResponse(response.data));
+      return formatPaginatedResponse(response.data, formatResponse, 'filters.page');
     }),
     {
       outputSchema: createArrayResponseSchema(ProjectSchema)
@@ -226,7 +233,7 @@ export function registerProjectsTools(server) {
     'create_project_from_template',
     'Creates a new project from an existing template. The new project will inherit the template\'s structure including tasklists, tasks, custom fields, and default settings. This is much faster than creating a project manually when you have standardized project structures. Get template IDs from get_template_projects first.',
     {
-      templateId: z.string().describe('Unique template project identifier (numeric string, e.g., "197352"). Get template IDs from get_template_projects.'),
+      templateId: idString.describe('Unique template project identifier (numeric string, e.g., "197352"). Get template IDs from get_template_projects.'),
       projectData: z.object({
         name: z.string().describe('Name for the new project - should be descriptive and unique'),
         currency_iso: z.enum(['CZK', 'EUR', 'USD']).optional().describe('Optional: Project currency (CZK, EUR, or USD). If not specified, inherits from template.')

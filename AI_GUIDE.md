@@ -1,6 +1,6 @@
 # AI Agent Guide for Freelo MCP Server
 
-This guide helps AI agents effectively use the Freelo MCP server's 98 tools to manage projects, tasks, and workflows in Freelo.
+This guide helps AI agents effectively use the Freelo MCP server's 104 tools to manage projects, tasks, and workflows in Freelo.
 
 ## Table of Contents
 
@@ -148,7 +148,7 @@ Organization
 │   ├── Files (get_all_files, upload_file)
 │   └── Pinned Items (get_pinned_items, pin_item)
 ├── Users (get_users)
-└── Labels (find_available_labels, create_task_labels)
+└── Labels (find_available_labels, add_labels_to_task, remove_labels_from_task)
 ```
 
 ### 2. ID Types
@@ -176,13 +176,13 @@ Organization
 1. create_project({ name: "Client Project", currency_iso: "USD" })
    → Returns: { id: "197352", ... }
 
-2. create_tasklist({ projectId: "197352", name: "Planning" })
+2. create_tasklist({ projectId: "197352", tasklistData: { name: "Planning" } })
    → Returns: { id: "12345", ... }
 
 3. create_task({
      projectId: "197352",
      tasklistId: "12345",
-     taskData: { name: "Initial meeting", assignedTo: "67890" }
+     taskData: { name: "Initial meeting", worker: 67890 }
    })
 ```
 
@@ -191,7 +191,7 @@ Organization
 // Find overdue tasks
 1. get_all_tasks({
      filters: {
-       state_id: 1,  // Active only
+       state_id: 1,  // Active only (5 = finished; omit for every state)
        due_date_range: {
          date_from: "2025-01-01",
          date_to: "2025-10-10"  // Yesterday
@@ -203,7 +203,7 @@ Organization
 2. edit_task({
      taskId: "12345",
      taskData: {
-       assignedTo: "67890",
+       worker: 67890,
        dueDate: "2025-10-15"
      }
    })
@@ -239,13 +239,13 @@ Organization
        search_query: "urgent API bug",
        projects_ids: [197352],
        entity_type: "task",
-       state_ids: ["active"]
+       state_ids: ["active", "finished"]  // default is ["active"] only
      }
    })
 
 // Label-based filtering
 1. find_available_labels({ projectId: "197352" })
-   → Get available labels
+   → Task labels used in the project, with their UUIDs
 
 2. get_all_tasks({
      filters: {
@@ -296,8 +296,7 @@ Organization
      projectId: "197352",
      fieldData: {
        name: "Priority Level",
-       type: "select",
-       is_required: "no"
+       type: "f9729a8f-d340-40e4-b2c0-dc46c37e18ce"  // enum type UUID from get_custom_field_types
      }
    })
    → Returns: { uuid: "a1b2c3d4-...", ... }
@@ -505,10 +504,10 @@ finish_task({ taskId: "12345" })
 
 ### 4. Use Labels for Organization
 ```javascript
-// Create consistent label structure
-create_task_labels({ labelData: { name: "urgent", color: "#FF0000" } })
-create_task_labels({ labelData: { name: "bug", color: "#DC3545" } })
-create_task_labels({ labelData: { name: "feature", color: "#28A745" } })
+// Tag a task: existing labels by UUID, or by name (reused if it exists, created otherwise).
+// Colors come from a fixed palette, e.g. #e9483a red, #10aa40 green, #367fee blue.
+add_labels_to_task({ taskId: "12345", labelNames: [{ name: "urgent", color: "#e9483a" }] })
+add_labels_to_task({ taskId: "12345", labelUuids: ["3fa85f64-5717-4562-b3fc-2c963f66afa6"] })
 
 // Then filter easily
 get_all_tasks({ filters: { with_label: "urgent" } })
@@ -541,7 +540,7 @@ create_note({
 // Pin important notes
 pin_item({
   projectId: "197352",
-  itemData: { type: "note", item_id: "noteId" }
+  itemData: { link: "https://app.freelo.io/...", title: "Spec" }  // or { taskId: "12345" }
 })
 ```
 
@@ -584,71 +583,83 @@ async function getAllTasks(projectId) {
 
 ## Tool Categories Reference
 
-### Projects (18 tools)
-- **List**: get_projects, get_all_projects, get_invited_projects, get_archived_projects, get_template_projects, get_user_projects
-- **Manage**: create_project, create_project_from_template, archive_project, activate_project, delete_project
-- **Details**: get_project_details, get_project_manager_of
-- **Workers**: get_project_workers, remove_workers, remove_workers_by_emails, invite_users_by_email, invite_users_by_ids
+104 tools. Generated from `tools/*.js` (2026-12-03).
 
-### Tasks (21 tools)
-- **List**: get_all_tasks, get_tasklist_tasks, get_finished_tasks
-- **Manage**: create_task, create_task_from_template, edit_task, delete_task, move_task
-- **State**: finish_task, activate_task
-- **Details**: get_task_details, get_task_description, update_task_description
-- **Sharing**: get_public_link, delete_public_link
-- **Reminders**: create_task_reminder, delete_task_reminder
-- **Time Estimates** (Premium): set_total_time_estimate, delete_total_time_estimate, set_user_time_estimate, delete_user_time_estimate
+### Projects (12)
 
-### Tasklists (5 tools)
-- get_project_tasklists, get_tasklist_details, create_tasklist, create_tasklist_from_template, get_assignable_workers
+- `get_projects`, `get_all_projects`, `create_project`, `get_project_details`, `archive_project`, `activate_project`, `delete_project`, `get_invited_projects`, `get_archived_projects`, `get_template_projects`, `get_user_projects`, `create_project_from_template`
 
-### Subtasks (2 tools)
-- create_subtask, get_subtasks
+### Tasks (21)
 
-### Files (3 tools)
-- get_all_files, upload_file, download_file
+- `get_all_tasks`, `get_tasklist_tasks`, `create_task`, `get_task_details`, `edit_task`, `delete_task`, `finish_task`, `activate_task`, `get_finished_tasks`, `move_task`, `get_task_description`, `update_task_description`, `create_task_reminder`, `delete_task_reminder`, `get_public_link`, `delete_public_link`, `create_task_from_template`, `set_total_time_estimate`, `delete_total_time_estimate`, `set_user_time_estimate`, `delete_user_time_estimate`
 
-### Users (6 tools)
-- get_users, get_project_workers, remove_workers, get_out_of_office, set_out_of_office, delete_out_of_office
+### Tasklists (5)
 
-### Time Tracking (7 tools)
-- **Work Reports**: get_work_reports, create_work_report, update_work_report, delete_work_report
-- **Live Tracking**: start_time_tracking, stop_time_tracking, edit_time_tracking
+- `get_project_tasklists`, `create_tasklist`, `get_tasklist_details`, `get_assignable_workers`, `create_tasklist_from_template`
 
-### Custom Fields (11 tools) - Premium Feature
-- **Fields**: get_custom_field_types, create_custom_field, rename_custom_field, delete_custom_field, restore_custom_field, get_custom_fields_by_project
-- **Values**: add_or_edit_field_value, delete_field_value
-- **Enum Options**: add_or_edit_enum_value, get_enum_options, create_enum_option
+### Subtasks (2)
 
-### Labels (3 tools)
-- find_available_labels, create_task_labels, (remove via edit_task)
+- `create_subtask`, `get_subtasks`
 
-### States (1 tool)
-- get_all_states
+### Comments (3)
 
-### Events (1 tool)
-- get_events
+- `create_comment`, `edit_comment`, `get_all_comments`
 
-### Notes (4 tools)
-- create_note, get_note, update_note, delete_note
+### Files (3)
 
-### Notifications (3 tools)
-- get_all_notifications, mark_notification_read, mark_notification_unread
+- `get_all_files`, `upload_file`, `download_file`
 
-### Pinned Items (3 tools)
-- get_pinned_items, pin_item, delete_pinned_item
+### Users (8)
 
-### Filters (3 tools)
-- get_custom_filters, get_tasks_by_filter_uuid, get_tasks_by_filter_name
+- `get_users`, `remove_workers`, `get_project_workers`, `invite_users`, `get_out_of_office`, `set_out_of_office`, `delete_out_of_office`, `get_project_manager_of`
 
-### Invoicing (4 tools)
-- get_issued_invoices, get_invoice_detail, download_invoice_reports, mark_as_invoiced
+### Labels (8)
 
-### Comments (3 tools)
-- create_comment, edit_comment, get_all_comments
+- `find_available_labels`, `add_labels_to_task`, `remove_labels_from_task`, `edit_label`, `delete_label`, `add_label_to_project`, `remove_label_from_project`, `create_task_labels`
 
-### Search (1 tool)
-- search_elasticsearch
+### Custom Fields (premium) (14)
+
+- `get_custom_field_types`, `create_custom_field`, `rename_custom_field`, `delete_custom_field`, `restore_custom_field`, `add_or_edit_field_value`, `add_or_edit_enum_value`, `delete_field_value`, `get_custom_fields_by_project`, `get_enum_options`, `change_enum_option`, `delete_enum_option`, `force_delete_enum_option`, `create_enum_option`
+
+### Time Tracking (3)
+
+- `start_time_tracking`, `stop_time_tracking`, `edit_time_tracking`
+
+### Work Reports (4)
+
+- `get_work_reports`, `create_work_report`, `update_work_report`, `delete_work_report`
+
+### Invoicing (5)
+
+- `get_issued_invoices`, `get_invoice_detail`, `download_invoice_reports`, `get_invoice_reports_json`, `mark_as_invoiced`
+
+### Notifications (3)
+
+- `get_all_notifications`, `mark_notification_read`, `mark_notification_unread`
+
+### Notes (4)
+
+- `create_note`, `get_note`, `update_note`, `delete_note`
+
+### Events (1)
+
+- `get_events`
+
+### Filters (3)
+
+- `get_custom_filters`, `get_tasks_by_filter_uuid`, `get_tasks_by_filter_name`
+
+### Pinned Items (3)
+
+- `get_pinned_items`, `pin_item`, `delete_pinned_item`
+
+### States (1)
+
+- `get_all_states`
+
+### Search (1)
+
+- `search_elasticsearch`
 
 ---
 
@@ -664,7 +675,10 @@ async function getAllTasks(projectId) {
 **A:** No, Freelo supports only one level of subtasks under main tasks.
 
 ### Q: What's the pagination parameter - p or page?
-**A:** Most endpoints use `p` (starts at 0). `get_all_notifications` uses `page`, which also starts at 0 (Freelo treats `page` as an alias of `p`).
+**A:** Most endpoints use `p` (starts at 0, 100 items per page). `get_all_notifications`, `get_project_workers` and `get_user_projects` use `page`, which also starts at 0 (Freelo treats `page` as an alias of `p`). List tools return `pagination: { total, count, page, per_page }` and say which parameter fetches the next page.
+
+### Q: Why did my call fail with "Unrecognized key"?
+**A:** Input is strict: a misspelt or misplaced parameter (e.g. `description` instead of `note`, or a filter without its `filters` wrapper) is an error instead of being silently dropped. Fix the key named in the error.
 
 ### Q: How do I handle large file uploads?
 **A:** Files <5MB: use base64 encoding. Files >5MB: use FormData with multipart upload (see upload_file tool).
@@ -673,7 +687,7 @@ async function getAllTasks(projectId) {
 **A:** `edit_comment` replaces the whole content. Read the current content first (`get_all_comments` or `get_task_details`), change only the text and keep every `<a data-freelo-file=...>` link. Attachments added through the API `files` array (not used by this server) are always lost on edit, see #12.
 
 ### Q: What happens when I finish_task?
-**A:** Task state changes to "finished" (state_id: 2), task moves to completed section, and completion timestamp is recorded.
+**A:** Task state changes to "finished" (state_id: 5), task moves to completed section, and completion timestamp is recorded.
 
 ### Q: Can I recover a deleted task?
 **A:** No, `delete_task` is permanent. Use `finish_task` instead for reversible completion.

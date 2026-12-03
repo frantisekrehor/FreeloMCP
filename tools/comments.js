@@ -8,8 +8,8 @@ import { getApiClient } from '../utils/authHelper.js';
 import { formatResponse } from '../utils/responseFormatter.js';
 import { withErrorHandling } from '../utils/errorHandler.js';
 import { registerToolWithMetadata } from '../utils/registerToolWithMetadata.js';
-import { unwrapPaginatedResponse } from '../utils/paginationHelper.js';
-import { CommentSchema, createArrayResponseSchema } from '../utils/schemas.js';
+import { formatPaginatedResponse } from '../utils/paginationHelper.js';
+import { CommentSchema, createArrayResponseSchema, idString } from '../utils/schemas.js';
 
 // Attachments passed via the `files` array are dropped by Freelo whenever the
 // comment is edited later (#12). Inline `<a data-freelo-uuid>` links in the
@@ -37,9 +37,9 @@ export function registerCommentsTools(server) {
     'create_comment',
     'Creates a new comment on a task. Comments are visible to all project members and support file attachments. Use this for discussions, feedback, or updates. For editing existing comments, use edit_comment. Get task IDs from get_all_tasks or get_tasklist_tasks.',
     {
-      taskId: z.string().describe('Unique task identifier (numeric string, e.g., "12345"). Get from get_all_tasks or get_tasklist_tasks.'),
+      taskId: idString.describe('Unique task identifier (numeric string, e.g., "12345"). Get from get_all_tasks or get_tasklist_tasks.'),
       commentData: z.object({
-        content: z.string().describe('Comment content - text of the comment (supports plain text and markdown)'),
+        content: z.string().describe('Comment content - text of the comment (HTML, e.g. <b>, <br>, <a>; Freelo does not render markdown)'),
         fileUuids: fileUuidsSchema.optional().describe('Optional: Files to attach, from upload_file. Each item is a UUID string or { uuid, name } (name is the attachment label shown in Freelo; pass the original filename, otherwise the UUID is shown). Appended to content as inline `<a data-freelo-uuid>` links, which Freelo turns into attachments that survive later edits.')
       }).describe('Comment creation data')
     },
@@ -60,9 +60,9 @@ export function registerCommentsTools(server) {
     'edit_comment',
     'Edits an existing comment on a task. The new content REPLACES the old one. ⚠️ Attachments (#12): files attached through the API `files` array are always removed by an edit. Attachments that live inline in the content (`<a data-freelo-file=...>` / `<a data-freelo-uuid=...>`, which is how create_comment and edit_comment attach fileUuids) survive, as long as you keep that markup in the new content. Read the current content first (get_all_comments or get_task_details) and edit it, do not rewrite it from scratch. Only the comment author or project admin can edit comments. For creating new comments, use create_comment instead.',
     {
-      commentId: z.string().describe('Unique comment identifier (numeric string, e.g., "12345"). Get from get_all_comments.'),
+      commentId: idString.describe('Unique comment identifier (numeric string, e.g., "12345"). Get from get_all_comments.'),
       commentData: z.object({
-        content: z.string().describe('Updated comment content - new text for the comment (supports plain text and markdown)'),
+        content: z.string().describe('Updated comment content - new text for the comment (HTML, e.g. <b>, <br>, <a>; Freelo does not render markdown)'),
         fileUuids: fileUuidsSchema.optional().describe('Optional: Files to add as new attachments, from upload_file. Each item is a UUID string or { uuid, name }. Appended to content as inline `<a data-freelo-uuid>` links.')
       }).describe('Updated comment data')
     },
@@ -88,13 +88,13 @@ export function registerCommentsTools(server) {
         type: z.enum(['all', 'task', 'document', 'file', 'link']).optional().describe('Filter by comment context: "all" (default, all comments), "task" (task comments), "document" (note comments), "file" (file comments), "link" (link comments)'),
         order_by: z.enum(['date_add', 'date_edited_at']).optional().describe('Sort by: "date_add" (creation date, default), "date_edited_at" (last edited date)'),
         order: z.enum(['asc', 'desc']).optional().describe('Sort direction: "asc" (oldest first) or "desc" (newest first, default)'),
-        p: z.number().optional().describe('Page number for pagination, starts at 0 (default: 0). Critical for large comment sets to avoid token limits.')
+        p: z.number().int().nonnegative().optional().describe('Page number for pagination, starts at 0 (default: 0), 100 per page; the response says whether more pages exist. Critical for large comment sets to avoid token limits.')
       }).optional().describe('Optional filters for comments')
     },
     withErrorHandling('get_all_comments', async ({ filters = {} }) => {
       const apiClient = getApiClient();
       const response = await apiClient.get('/all-comments', { params: filters });
-      return formatResponse(unwrapPaginatedResponse(response.data));
+      return formatPaginatedResponse(response.data, formatResponse, 'filters.p');
     }),
     {
       outputSchema: createArrayResponseSchema(CommentSchema)

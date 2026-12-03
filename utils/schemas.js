@@ -20,6 +20,12 @@ export const NumericIdSchema = z.union([z.string(), z.number()]).describe('Numer
 /**
  * UUID string
  */
+/** Input: numeric ID passed as a string. Rejects "5/finish", "abc", "" so an ID can neither change the endpoint nor turn into null. */
+export const idString = z.string().regex(/^\d+$/, 'must be a numeric ID, e.g. "12345"');
+
+/** Input: UUID as a string. */
+export const uuidString = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be a UUID');
+
 export const UuidSchema = z.string().uuid().describe('UUID identifier');
 
 /**
@@ -30,7 +36,7 @@ export const PrioritySchema = z.enum(['h', 'm', 'l']).describe('Priority: h=high
 /**
  * State ID
  */
-export const StateIdSchema = z.number().describe('State ID: 1=active, 2=finished');
+export const StateIdSchema = z.number().describe('State ID: 1=active, 2=archived, 3=template, 5=finished');
 
 /**
  * Input: list of Freelo user IDs for task followers (tracking users)
@@ -317,7 +323,9 @@ export const SearchResultSchema = z.object({
 export const DownloadFileResponseSchema = z.object({
   filename: z.string().describe('File name'),
   contentType: z.string().describe('MIME content type'),
-  data: z.string().describe('Base64-encoded file content')
+  data: z.string().optional().describe('Base64-encoded file content (when savePath was not given)'),
+  savedTo: z.string().optional().describe('Local path the file was saved to (when savePath was given)'),
+  size: z.number().optional().describe('Saved size in bytes')
 }).describe('Downloaded file response');
 
 // ===== PAGINATED RESPONSE SCHEMAS =====

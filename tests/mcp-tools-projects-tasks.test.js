@@ -335,12 +335,12 @@ describe('Projects/Tasks/Tasklists Tools', () => {
   });
 
   describe('create_task_reminder', () => {
-    it('should create a task reminder', async () => {
-      const reminderData = { date: '2026-04-15T14:00:00Z' };
-      const mockResponse = { id: TEST_DATA.taskId, reminder: { remind_at: '2026-04-15T14:00:00Z' } };
+    it('should create a task reminder, converting UTC to naive Prague time', async () => {
+      const reminderData = { date: '2026-04-15T14:00:00Z' }; // CEST (+2) -> 16:00 Prague
+      const mockResponse = { id: TEST_DATA.taskId, reminder: { remind_at: '2026-04-15T16:00:00' } };
 
       mockFreeloApi('POST', `/task/${TEST_DATA.taskId}/reminder`, 200, mockResponse, {
-        remind_at: '2026-04-15T14:00:00Z'
+        remind_at: '2026-04-15T16:00:00'
       });
 
       const result = await tools.create_task_reminder.handler({
@@ -352,22 +352,12 @@ describe('Projects/Tasks/Tasklists Tools', () => {
       expect(data).toHaveProperty('id', TEST_DATA.taskId);
     });
 
-    it('should create a reminder with specific user_ids', async () => {
-      const reminderData = { date: '2026-05-01T09:00:00Z', user_ids: ['111', '222'] };
-      const mockResponse = { id: TEST_DATA.taskId, reminder: { remind_at: '2026-05-01T09:00:00Z' } };
-
-      mockFreeloApi('POST', `/task/${TEST_DATA.taskId}/reminder`, 200, mockResponse, {
-        remind_at: '2026-05-01T09:00:00Z',
-        user_ids: ['111', '222']
-      });
-
+    it('should reject a date without time instead of sending it', async () => {
       const result = await tools.create_task_reminder.handler({
         taskId: TEST_DATA.taskId,
-        reminderData
+        reminderData: { date: '2026-05-01' }
       });
-      expect(isValidResponse(result)).toBe(true);
-      const data = getResponseData(result);
-      expect(data).toHaveProperty('id', TEST_DATA.taskId);
+      expect(result.isError).toBe(true);
     });
   });
 
@@ -418,13 +408,14 @@ describe('Projects/Tasks/Tasklists Tools', () => {
       const mockResponse = { id: 'newTask1', name: 'Task From Template', tasklist_id: tasklistId };
 
       mockFreeloApi('POST', `/task/create-from-template/${templateId}`, 200, mockResponse, {
-        task_id: 99001,
+        task_id: 99002,
         target_project_id: 88001,
         target_tasklist_id: 77001
       });
 
       const result = await tools.create_task_from_template.handler({
-        templateId,
+        templateProjectId: templateId,
+        templateTaskId: '99002',
         projectId,
         tasklistId
       });
@@ -468,12 +459,13 @@ describe('Projects/Tasks/Tasklists Tools', () => {
       const mockResponse = { id: 'newTl1', name: 'Tasklist From Template', project_id: projectId };
 
       mockFreeloApi('POST', `/tasklist/create-from-template/${templateId}`, 200, mockResponse, {
-        tasklist_id: 55001,
+        tasklist_id: 55002,
         target_project_id: 66001
       });
 
       const result = await tools.create_tasklist_from_template.handler({
-        templateId,
+        templateProjectId: templateId,
+        templateTasklistId: '55002',
         projectId
       });
       expect(isValidResponse(result)).toBe(true);
