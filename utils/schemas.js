@@ -32,6 +32,16 @@ export const PrioritySchema = z.enum(['h', 'm', 'l']).describe('Priority: h=high
  */
 export const StateIdSchema = z.number().describe('State ID: 1=active, 2=finished');
 
+/**
+ * Input: list of Freelo user IDs for task followers (tracking users)
+ */
+export const trackingUsersIdsSchema = z.array(z.number().int().positive()).describe('Freelo user IDs (numeric)');
+
+/**
+ * Input: page number for paginated Freelo endpoints (`p`, starts at 0)
+ */
+export const pageSchema = z.number().int().nonnegative().optional().describe('Optional: Page number, starts at 0 (default: 0). The API returns at most 100 items per page.');
+
 // ===== COMMON OBJECTS =====
 
 /**

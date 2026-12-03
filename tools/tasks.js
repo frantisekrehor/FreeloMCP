@@ -8,7 +8,7 @@ import { getApiClient } from '../utils/authHelper.js';
 import { formatResponse } from '../utils/responseFormatter.js';
 import { withErrorHandling } from '../utils/errorHandler.js';
 import { registerToolWithMetadata } from '../utils/registerToolWithMetadata.js';
-import { TaskSchema, TaskDetailedSchema, createArrayResponseSchema } from '../utils/schemas.js';
+import { TaskSchema, TaskDetailedSchema, createArrayResponseSchema, trackingUsersIdsSchema, pageSchema } from '../utils/schemas.js';
 
 export function registerTasksTools(server) {
   registerToolWithMetadata(
@@ -91,13 +91,18 @@ export function registerTasksTools(server) {
         name: z.string().describe('Task name - clear and descriptive title (required, e.g., "Fix login bug" or "Design homepage mockup")'),
         description: z.string().optional().describe('Optional: Detailed task description in plain text or markdown. Use for context, requirements, or acceptance criteria.'),
         worker: z.number().optional().describe('Optional: User ID to assign the task to (numeric, e.g., 12345). Get from get_project_workers. Leave empty for unassigned.'),
-        dueDate: z.string().optional().describe('Optional: Due date in format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (e.g., "2025-10-15" or "2025-10-15 17:00:00")')
+        dueDate: z.string().optional().describe('Optional: Due date in format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (e.g., "2025-10-15" or "2025-10-15 17:00:00")'),
+        trackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs of followers (tracking users). Replaces the Freelo default (author + assignee), so include them if they should follow too. Get IDs from get_project_workers.')
       }).describe('Task creation data')
     },
     withErrorHandling('create_task', async ({ projectId, tasklistId, taskData }) => {
       const apiClient = getApiClient();
 
-      const apiData = { ...taskData };
+      const { trackingUsersIds, ...taskFields } = taskData;
+      const apiData = { ...taskFields };
+      if (trackingUsersIds !== undefined) {
+        apiData.tracking_users_ids = trackingUsersIds;
+      }
       if (taskData.description) {
         apiData.comment = { content: taskData.description };
         delete apiData.description;
@@ -135,22 +140,42 @@ export function registerTasksTools(server) {
   registerToolWithMetadata(
     server,
     'edit_task',
-    'Updates an existing task with new information. You can modify any combination of name, assignment, due date, or priority. All fields are optional - only provide the fields you want to change. Get task details with get_task_details first to see current values. IMPORTANT: To update task description, use update_task_description instead - this endpoint does not support description updates.',
+    'Updates an existing task with new information. You can modify any combination of name, assignment, due date, priority, or followers (tracking users). All fields are optional - only provide the fields you want to change. Get task details with get_task_details first to see current values (followers are in tracking_users). To update task description, use update_task_description.',
     {
       taskId: z.string().describe('Unique task identifier to update (numeric string, e.g., "25368707"). Get from get_all_tasks or get_task_details.'),
       taskData: z.object({
         name: z.string().optional().describe('Optional: New task name/title'),
         worker: z.number().optional().describe('Optional: User ID to assign task to (numeric). Get from get_project_workers.'),
         dueDate: z.string().optional().describe('Optional: New due date in format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS'),
-        priority: z.enum(['h', 'm', 'l']).optional().nullable().describe('Priority: h=high, m=medium, l=low')
-      }).describe('Task update data - only include fields to change')
+        priority: z.enum(['h', 'm', 'l']).optional().nullable().describe('Priority: h=high, m=medium, l=low, null=clear priority'),
+        addTrackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs to add as followers (tracking users), keeping the current followers. Get IDs from get_project_workers.'),
+        removeTrackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs to remove from followers, keeping the rest.'),
+        trackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: Replaces the whole follower set ([] removes all followers). Cannot be combined with addTrackingUsersIds or removeTrackingUsersIds.')
+      }).refine(
+        (data) => data.trackingUsersIds === undefined || (data.addTrackingUsersIds === undefined && data.removeTrackingUsersIds === undefined),
+        { message: 'Use either trackingUsersIds (replace) or addTrackingUsersIds/removeTrackingUsersIds, not both', path: ['trackingUsersIds'] }
+      ).describe('Task update data - only include fields to change')
     },
     withErrorHandling('edit_task', async ({ taskId, taskData }) => {
       const apiClient = getApiClient();
-      const apiData = { ...taskData };
-      if (taskData.dueDate) {
-        apiData.due_date = taskData.dueDate;
-        delete apiData.dueDate;
+      const { dueDate, priority, addTrackingUsersIds, removeTrackingUsersIds, trackingUsersIds, ...rest } = taskData;
+      const apiData = { ...rest };
+      if (dueDate) {
+        apiData.due_date = dueDate;
+      }
+      // The API only accepts `priority_enum`. Any other key is silently
+      // dropped by its whitelist, so sending `priority` never changed anything.
+      if (priority !== undefined) {
+        apiData.priority_enum = priority;
+      }
+      if (addTrackingUsersIds !== undefined) {
+        apiData.add_tracking_users_ids = addTrackingUsersIds;
+      }
+      if (removeTrackingUsersIds !== undefined) {
+        apiData.remove_tracking_users_ids = removeTrackingUsersIds;
+      }
+      if (trackingUsersIds !== undefined) {
+        apiData.tracking_users_ids = trackingUsersIds;
       }
       const response = await apiClient.post(`/task/${taskId}`, apiData);
       return formatResponse(response.data);
@@ -217,11 +242,14 @@ export function registerTasksTools(server) {
     'Fetches completed/finished tasks from a specific tasklist. Returns tasks that have been marked as done with finish_task. Useful for reviewing completed work, generating reports, or finding tasks to reactivate. Optionally filter results with fulltext search. For finished tasks across all projects, use get_all_tasks with state_id=2 instead.',
     {
       tasklistId: z.string().describe('Unique tasklist identifier (numeric string, e.g., "12345"). Get from get_project_tasklists.'),
-      search_query: z.string().optional().describe('Optional: Fulltext search query to filter finished task names (case insensitive, e.g., "bug fix")')
+      search_query: z.string().optional().describe('Optional: Fulltext search query to filter finished task names (case insensitive, e.g., "bug fix")'),
+      p: pageSchema
     },
-    withErrorHandling('get_finished_tasks', async ({ tasklistId, search_query }) => {
+    withErrorHandling('get_finished_tasks', async ({ tasklistId, search_query, p }) => {
       const apiClient = getApiClient();
-      const params = search_query ? { search_query } : {};
+      const params = {};
+      if (search_query) params.search_query = search_query;
+      if (p !== undefined) params.p = p;
       const response = await apiClient.get(`/tasklist/${tasklistId}/finished-tasks`, { params });
       return formatResponse(response.data);
     }),
