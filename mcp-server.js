@@ -43,12 +43,30 @@ import { registerPinnedItemsTools } from './tools/pinned-items.js';
 import { registerStatesTools } from './tools/states.js';
 import { registerSearchTools } from './tools/search.js';
 
+/**
+ * Rules that span many tools. The client puts them into the model's system
+ * prompt; per-tool details stay in the tool descriptions.
+ */
+export const SERVER_INSTRUCTIONS = `Freelo project management (tasks, comments, work reports, files). Verified API behaviour:
+- Input is strict: an unknown or misplaced parameter is an error. Fix the key named in the error, do not drop it.
+- IDs are numeric strings ("25368707"); files, task labels and custom fields use UUIDs. Take them from earlier results.
+- Comment, task description and note content is HTML, not markdown: <b>, <br>, <a href>. Attach files by uploading with upload_file and passing { uuid, name } in fileUuids of create_comment or edit_comment. When editing a comment, keep its existing <a data-freelo-file> links or the attachments disappear.
+- Task labels are identified by UUID. add_labels_to_task and remove_labels_from_task also accept names; a name without a color reuses a label of that name already used on some task (otherwise a grey one is created), with a color Freelo reuses only a label with the same name and color.
+- Task state_id: 1 active, 5 finished. get_all_tasks without state_id returns every state.
+- Lists are paginated from page 0, 100 per page. The result has pagination and says which parameter loads the next page.
+- Reminders take Prague local time ("2026-12-10 09:00"); a time with an offset is converted.
+- Flags such as no_due_date only filter when true.
+- Freelo URLs: https://app.freelo.io/task/{taskId}, https://app.freelo.io/tasklist/{tasklistId} (no project ID in the URL).
+- create_work_report: in projects where Freelo does not compute the price, the returned cost is 0; set it with update_work_report (reportData.cost = total price in the project currency).`;
+
 // Function to initialize the server and register tools
 export function initializeMcpServer() {
   const server = new McpServer({
     name: 'freelo-mcp',
     version: pkg.version,
     description: 'MCP Server for Freelo API v1'
+  }, {
+    instructions: SERVER_INSTRUCTIONS
   });
 
   // Register all tool categories

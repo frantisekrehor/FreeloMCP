@@ -917,6 +917,8 @@ Příspěvky jsou vítány!
 
 ### Nevydáno (fork, 2026-12) - tiché chyby proti API
 
+- Server posílá klientovi `instructions` (MCP pole, které klient vloží do systémového promptu): obecná pravidla napříč tools, jako HTML v komentářích, formát ID, štítky přes UUID, stavy úkolů, stránkování a pražský čas.
+
 **Breaking:**
 
 - Neznámý nebo špatně umístěný parametr je chyba validace. Přejmenované parametry: `labelIds` → `labelUuids`/`labelNames`, `templateId` → `templateProjectId` + `templateTaskId`/`templateTasklistId`, `description` → `note` (time tracking), `type`/`item_id` → `link`/`taskId` (pin), filtry faktur `project_id`/`date_from` → `projects_ids`/`date_range`.

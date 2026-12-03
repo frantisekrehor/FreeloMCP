@@ -93,6 +93,7 @@ Tests use Jest (ESM mode with `NODE_OPTIONS=--experimental-vm-modules`) and `noc
 - `tests/test-helpers.js` — shared test utilities, nock setup, mock data
 - `tests/mcp-tools-contract.test.js` — calls every tool with all parameters filled in and checks the captured request against `freelo-api.yaml` (endpoint, query and body keys, types, enums, required fields). Freelo ignores unknown keys, so this is what catches a misspelt parameter. A new tool needs no extra test here; add an `OVERRIDES` entry only when its schema forbids "everything filled in".
 - `tests/mcp-tools-silent-bugs.test.js` — regressions for tools that reported success while Freelo ignored the request
+- `tests/server-instructions.test.js` — `SERVER_INSTRUCTIONS` in `mcp-server.js` reach the client on initialize, cover the cross-tool rules and name only existing tools. Keep them short and in step with the quirks below; per-tool details belong in tool descriptions
 - `tests/http-servers.test.js` — starts the HTTP and SSE servers as child processes: token, Host/Origin guard (before CORS), preflight, refusal to start on the network without a token, version and tool count
 - Handlers called directly bypass zod. Validate input in tests with `tools[name].config.inputSchema.safeParse(...)` (it is a Zod schema, not a raw shape).
 - `tests/<entity>.test.js` (REST proxy, supertest) fail with `require is not defined`; this predates the fork's changes.
