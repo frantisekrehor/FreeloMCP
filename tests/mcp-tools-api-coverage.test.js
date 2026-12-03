@@ -463,4 +463,28 @@ describe('API coverage 2026-12', () => {
       expect(result.isError).toBeUndefined();
     });
   });
+
+  // ---------------------------------------------------------------------------
+  describe('get_all_notifications', () => {
+    it('forwards page 0 (the API counts pages from 0, like p)', async () => {
+      nock(TEST_ENV.FREELO_API_BASE_URL)
+        .get('/all-notifications')
+        .query({ page: '0' })
+        .reply(200, { total: 2598, count: 100, page: 0, per_page: 100, data: { notifications: [] } });
+
+      const result = await tools.get_all_notifications.handler({ filters: { page: 0 } });
+
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('rejects a negative page', () => {
+      expect(parseInput(tools, 'get_all_notifications', { filters: { page: -1 } }).success).toBe(false);
+    });
+
+    it('does not offer limit, which the API ignores (always 100 per page)', () => {
+      const parsed = parseInput(tools, 'get_all_notifications', { filters: { page: 0, limit: 5 } });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data.filters).toEqual({ page: 0 });
+    });
+  });
 });

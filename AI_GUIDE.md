@@ -162,7 +162,8 @@ Organization
 
 ### 4. Pagination
 - Most list endpoints use `p` parameter starting at **0** (not 1!)
-- Default page sizes vary by endpoint
+- Freelo returns 100 items per page
+- `get_work_reports` returns `pagination` (`total`, `page`, `per_page`) and says whether another page exists
 - Always use pagination for large datasets to avoid token limits
 
 ---
@@ -216,9 +217,13 @@ Organization
      reportData: {
        minutes: 120,
        date: "2025-10-11",
-       description: "Development work"
+       note: "Development work",
+       hourlyRate: 87.5   // optional: price = rate x minutes / 60
      }
    })
+
+// Fix the price later: cost is the TOTAL price (minutes changes do not recompute it)
+2. update_work_report({ workReportId: "5001", reportData: { cost: 175 } })
 
 // Real-time tracking
 1. start_time_tracking({ taskId: "12345" })
@@ -517,7 +522,7 @@ create_work_report({
   reportData: {
     minutes: 90,
     date: "2025-10-11",
-    description: "Implemented user authentication" // Important!
+    note: "Implemented user authentication" // Important! (`note`, not `description`)
   }
 })
 ```
@@ -659,7 +664,7 @@ async function getAllTasks(projectId) {
 **A:** No, Freelo supports only one level of subtasks under main tasks.
 
 ### Q: What's the pagination parameter - p or page?
-**A:** Most endpoints use `p` (starts at 0). Only `get_all_notifications` uses `page` (starts at 1).
+**A:** Most endpoints use `p` (starts at 0). `get_all_notifications` uses `page`, which also starts at 0 (Freelo treats `page` as an alias of `p`).
 
 ### Q: How do I handle large file uploads?
 **A:** Files <5MB: use base64 encoding. Files >5MB: use FormData with multipart upload (see upload_file tool).

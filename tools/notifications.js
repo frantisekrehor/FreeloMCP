@@ -18,8 +18,7 @@ export function registerNotificationsTools(server) {
     'Fetches all notifications for the current user. Notifications include mentions, task assignments, comments, and other activity updates. Supports pagination for large notification lists. Use this to build notification feeds or check for unread updates.',
     {
       filters: z.object({
-        page: z.number().optional().describe('Page number for pagination, starts at 1 (default: 1). Use for loading more notifications.'),
-        limit: z.number().optional().describe('Number of notifications per page (e.g., 20, 50). Use to control response size.')
+        page: z.number().int().nonnegative().optional().describe('Page number, starts at 0 (default: 0), newest first, 100 notifications per page.')
       }).optional().describe('Optional pagination filters')
     },
     withErrorHandling('get_all_notifications', async ({ filters = {} }) => {

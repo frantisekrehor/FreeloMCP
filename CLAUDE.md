@@ -101,10 +101,19 @@ FREELO_USER_AGENT=freelo-mcp
 
 ## Known Issues
 
-- `get_all_tasks` with `projectId` filter returns tasks from all projects (Freelo API limitation)
-- `create_subtask` returns incorrect `task_id` in response
-- `get_subtasks` returns subtasks from entire project instead of filtering by `taskId`
+- `create_subtask` response: `id` is the subtask (taskcheck) ID, `task_id` is the subtask's own task ID, not the parent's. `get_task_details` on it returns `parent_task_id`.
 - `edit_comment` strips attachments added through the API `files` array — Freelo API limitation (see #12). `create_comment`/`edit_comment` therefore send `fileUuids` as inline `<a data-freelo-uuid>` links in `content`; Freelo expands them to `<a data-freelo-file=...>` and they survive edits as long as the caller keeps that markup in the new content.
+
+## Freelo API Quirks (verified on the live API, 2026-12-03)
+
+The OpenAPI spec (`https://api.freelo.io/docs/v1/freelo-api.yaml`) is more current than `freelo-api.yaml` in this repo, but not always right. Verified behaviour:
+
+- **Work report `cost`:** on create it is an **hourly rate** × 100 (Freelo stores rate × minutes / 60), on update it is the **total** × 100. Changing `minutes` does not recompute the price. The first create with `cost` for a worker without a project rate also saves it as their project rate. `create_work_report` exposes it as `hourlyRate` and warns when the stored price does not match.
+- **`POST /task/{id}` silently drops unknown keys.** Priority must be sent as `priority_enum`, not `priority`.
+- **Due dates are a pair:** sending `due_date` alone drops `due_date_end`. `null` clears the deadline.
+- **Followers (`tracking_users`):** Freelo always adds the author on create and silently drops IDs without access. Check `tracking_users` in the response.
+- **Pagination:** `p` and `page` are aliases, both start at 0, 100 items per page. `limit` is ignored.
+- **Deleting a project is a soft delete:** its work reports stay visible in `GET /work-reports`. Delete test reports explicitly.
 
 ## Module System
 
