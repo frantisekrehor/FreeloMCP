@@ -522,7 +522,7 @@ docker run -p 3000:3000 freelo-mcp-sse
 **CRUD Operations:**
 - `create_task` - Vytvoření úkolu (`trackingUsersIds` - followeři, autor je followerem vždy)
 - `create_task_from_template` - Z šablony
-- `edit_task` - Úprava úkolu: název, řešitel, termín, priorita (`h`/`m`/`l`, `null` smaže), followeři:
+- `edit_task` - Úprava úkolu: název, řešitel, termín (`dueDate` + `dueDateEnd` pro rozsah, `null` smaže; Freelo mění začátek i konec vždy spolu), priorita (`h`/`m`/`l`, `null` smaže), followeři:
   - `addTrackingUsersIds` / `removeTrackingUsersIds` - přidá / odebere
   - `trackingUsersIds` - nahradí celý seznam (nejde kombinovat s add/remove)
 - `update_task_description` - Aktualizace popisu

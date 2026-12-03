@@ -109,6 +109,34 @@ describe('API coverage 2026-12', () => {
       expect(result.isError).toBeUndefined();
     });
 
+    it('sends a date range as due_date + due_date_end', async () => {
+      mockFreeloApi('POST', `/task/${taskId}`, 200, { id: Number(taskId) }, {
+        due_date: '2026-12-10', due_date_end: '2026-12-12'
+      });
+
+      const result = await tools.edit_task.handler({ taskId, taskData: { dueDate: '2026-12-10', dueDateEnd: '2026-12-12' } });
+
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('sends dueDate null to clear the deadline', async () => {
+      mockFreeloApi('POST', `/task/${taskId}`, 200, { id: Number(taskId), due_date: null }, { due_date: null });
+
+      const result = await tools.edit_task.handler({ taskId, taskData: { dueDate: null } });
+
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('keeps dueDate null and dueDateEnd through schema parsing', () => {
+      const parsed = parseInput(tools, 'edit_task', { taskId, taskData: { dueDate: null, dueDateEnd: null } });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data.taskData).toEqual({ dueDate: null, dueDateEnd: null });
+    });
+
+    it('rejects an empty dueDate string', () => {
+      expect(parseInput(tools, 'edit_task', { taskId, taskData: { dueDate: '' } }).success).toBe(false);
+    });
+
     it('rejects mixing the replace shape with add/remove (final state would be undefined)', () => {
       const parsed = parseInput(tools, 'edit_task', {
         taskId, taskData: { trackingUsersIds: [1], addTrackingUsersIds: [2] }

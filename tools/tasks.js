@@ -140,13 +140,14 @@ export function registerTasksTools(server) {
   registerToolWithMetadata(
     server,
     'edit_task',
-    'Updates an existing task with new information. You can modify any combination of name, assignment, due date, priority, or followers (tracking users). All fields are optional - only provide the fields you want to change. Get task details with get_task_details first to see current values (followers are in tracking_users). To update task description, use update_task_description.',
+    'Updates an existing task with new information. You can modify any combination of name, assignment, due date (or range), priority, or followers (tracking users). All fields are optional - only provide the fields you want to change. Get task details with get_task_details first to see current values (followers are in tracking_users). To update task description, use update_task_description.',
     {
       taskId: z.string().describe('Unique task identifier to update (numeric string, e.g., "25368707"). Get from get_all_tasks or get_task_details.'),
       taskData: z.object({
         name: z.string().optional().describe('Optional: New task name/title'),
         worker: z.number().optional().describe('Optional: User ID to assign task to (numeric). Get from get_project_workers.'),
-        dueDate: z.string().optional().describe('Optional: New due date in format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS'),
+        dueDate: z.string().min(1).nullable().optional().describe('Optional: New due date (start of the range) in format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS. null removes the deadline. Freelo replaces start and end as a pair: sending only dueDate drops an existing range end, so send dueDateEnd too to keep a range.'),
+        dueDateEnd: z.string().min(1).nullable().optional().describe('Optional: End of a due date range, same format as dueDate. Send together with dueDate; sent alone it becomes a single-day deadline on that date.'),
         priority: z.enum(['h', 'm', 'l']).optional().nullable().describe('Priority: h=high, m=medium, l=low, null=clear priority'),
         addTrackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs to add as followers (tracking users), keeping the current followers. Get IDs from get_project_workers. Freelo silently drops IDs without access to the task, so check tracking_users in the response.'),
         removeTrackingUsersIds: trackingUsersIdsSchema.optional().describe('Optional: User IDs to remove from followers, keeping the rest.'),
@@ -158,10 +159,13 @@ export function registerTasksTools(server) {
     },
     withErrorHandling('edit_task', async ({ taskId, taskData }) => {
       const apiClient = getApiClient();
-      const { dueDate, priority, addTrackingUsersIds, removeTrackingUsersIds, trackingUsersIds, ...rest } = taskData;
+      const { dueDate, dueDateEnd, priority, addTrackingUsersIds, removeTrackingUsersIds, trackingUsersIds, ...rest } = taskData;
       const apiData = { ...rest };
-      if (dueDate) {
+      if (dueDate !== undefined) {
         apiData.due_date = dueDate;
+      }
+      if (dueDateEnd !== undefined) {
+        apiData.due_date_end = dueDateEnd;
       }
       // The API only accepts `priority_enum`. Any other key is silently
       // dropped by its whitelist, so sending `priority` never changed anything.
