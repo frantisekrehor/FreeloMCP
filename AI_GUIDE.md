@@ -680,8 +680,17 @@ async function getAllTasks(projectId) {
 ### Q: Why did my call fail with "Unrecognized key"?
 **A:** Input is strict: a misspelt or misplaced parameter (e.g. `description` instead of `note`, or a filter without its `filters` wrapper) is an error instead of being silently dropped. Fix the key named in the error.
 
+### Q: Why is my ID rejected ("must be a numeric ID" / "must be a UUID")?
+**A:** IDs are validated: task, project, tasklist, user and other IDs are digit strings (`"25368707"`), files, task labels and custom fields use UUIDs. Take them from a previous tool result, never build them by hand.
+
 ### Q: How do I handle large file uploads?
-**A:** Files <5MB: use base64 encoding. Files >5MB: use FormData with multipart upload (see upload_file tool).
+**A:** Prefer `upload_file` with `filePath` (absolute path, read straight from disk); `fileData` (base64) is for small content already in memory. Hidden files and folders (`~/.ssh`, `.env`) are refused, and `filePath` is not available on the HTTP/SSE transports.
+
+### Q: Where can download_file save a file?
+**A:** With `savePath` (stdio only) into `~/Downloads` or the temp folder, or the folders in `FREELO_DOWNLOAD_DIR`. It never overwrites an existing file. Without `savePath` it returns base64, which costs a lot of context.
+
+### Q: I removed labels by name and one stayed. Why?
+**A:** Names are matched exactly against the labels the task has. Names that did not match are listed in `not_on_task` in the result: check for a typo.
 
 ### Q: How do I edit a comment without losing its attachments?
 **A:** `edit_comment` replaces the whole content. Read the current content first (`get_all_comments` or `get_task_details`), change only the text and keep every `<a data-freelo-file=...>` link. Attachments added through the API `files` array (not used by this server) are always lost on edit, see #12.
